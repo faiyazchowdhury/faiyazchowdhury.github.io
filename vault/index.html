@@ -168,7 +168,7 @@
           deriveKey(p, salt, ITER, "AES-GCM").then(function (key) {
             session = { key: key, salt: salt, data: { diary: [], people: [] } };
             return encrypt(key, salt, session.data);
-          }).then(function (rec2) { localStorage.setItem(STORE, JSON.stringify(rec2)); touch(); showApp(); });
+          }).then(function (rec2) { localStorage.setItem(STORE, JSON.stringify(rec2)); touch(); afterUnlock(); });
           return;
         }
         if (!p) return;
@@ -178,7 +178,7 @@
           return decrypt(key, rec).then(function (data) {
             session = { key: key, salt: salt2, data: data };
             data.diary = data.diary || []; data.people = data.people || [];
-            touch(); showApp();
+            touch(); afterUnlock();
           });
         }).catch(function () { return garbage(p, rec).then(showGarbage); });
       };
@@ -198,6 +198,99 @@
       document.getElementById("lockBtn").onclick = lock;
     }
 
+    // ---------- Drop box: things Claude adds through the repo ----------
+    // The vault keeps an ECDH P-256 key pair inside its encrypted data. The public half ("lock") can be
+    // shared: anything encrypted to it can only be opened with the private half, which never leaves this
+    // phone unencrypted. Claude commits encrypted items to vault/inbox.json; unlocking merges new ones.
+    function afterUnlock() {
+      ensureKeys().then(function () { showApp(); return checkInbox(); }).catch(function () { showApp(); });
+    }
+    function ensureKeys() {
+      var d = session.data;
+      if (d.keys && d.keys.pub && d.keys.priv) return Promise.resolve();
+      return crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]).then(function (kp) {
+        return Promise.all([crypto.subtle.exportKey("jwk", kp.publicKey), crypto.subtle.exportKey("jwk", kp.privateKey)]);
+      }).then(function (j) { d.keys = { pub: { x: j[0].x, y: j[0].y }, priv: j[1] }; persist(); });
+    }
+    function lockString() {
+      var k = session.data.keys; if (!k) return "";
+      return "vault-lock-1:" + btoa(JSON.stringify({ x: k.pub.x, y: k.pub.y })).replace(/=+$/, "");
+    }
+    function openItem(item) {
+      var d = session.data;
+      return Promise.all([
+        crypto.subtle.importKey("jwk", d.keys.priv, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveKey"]),
+        crypto.subtle.importKey("jwk", { kty: "EC", crv: "P-256", x: item.epk.x, y: item.epk.y, ext: true }, { name: "ECDH", namedCurve: "P-256" }, false, [])
+      ]).then(function (k) {
+        return crypto.subtle.deriveKey({ name: "ECDH", public: k[1] }, k[0], { name: "AES-GCM", length: 256 }, false, ["decrypt"]);
+      }).then(function (aes) {
+        return crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(item.iv) }, aes, unb64(item.ct));
+      }).then(function (pt) { return JSON.parse(new TextDecoder().decode(pt)); });
+    }
+    function checkInbox() {
+      var d = session.data;
+      if (!d.keys || !/^https?:/.test(location.protocol)) return Promise.resolve();
+      d.imported = d.imported || [];
+      return fetch("inbox.json", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : { items: [] }; }).then(function (box) {
+        var fresh = (box.items || []).filter(function (it) { return it && it.id && d.imported.indexOf(it.id) < 0 && (!it.to || it.to === lockId()); });
+        if (!fresh.length) return;
+        var added = { diary: 0, people: 0 };
+        return fresh.reduce(function (chain, it) {
+          return chain.then(function () { return openItem(it); }).then(function (p) {
+            mergeItem(p, it, added); d.imported.push(it.id);
+          }, function () { /* not encrypted for this vault's key: skip */ });
+        }, Promise.resolve()).then(function () {
+          if (!added.diary && !added.people) return;
+          persist();
+          if (session && app.dataset.state === "open" && !view.open) showApp();
+          var bits = [];
+          if (added.diary) bits.push(added.diary + " conversation" + (added.diary === 1 ? "" : "s"));
+          if (added.people) bits.push(added.people + " rating" + (added.people === 1 ? "" : "s"));
+          Kit.toast("Added from Claude: " + bits.join(" and "));
+        });
+      }).catch(function () {});
+    }
+    function lockId() { var k = session.data.keys; return k ? k.pub.x.slice(0, 12) : ""; }
+    function mergeItem(p, it, added) {
+      var d = session.data;
+      if (p.kind === "diary") {
+        d.diary.push({ id: it.id, title: p.title || "", source: p.source || "Claude", date: p.date || it.t || Date.now(), text: p.text || "", from: "claude" });
+        added.diary++;
+      } else if (p.kind === "person") {
+        var s = {}, na = {};
+        METRICS.forEach(function (m) {
+          var v = p.scores && p.scores[m[0]];
+          if (v === null || v === "n/a") { na[m[0]] = true; s[m[0]] = 0; } else { s[m[0]] = Math.max(0, Math.min(10, Math.round(+v || 0))); na[m[0]] = !(p.scores && m[0] in p.scores) && !!OPTIONAL[m[0]]; }
+        });
+        var who = d.people.find(function (x) { return x.name.toLowerCase() === String(p.name || "").toLowerCase(); });
+        var t = p.date || it.t || Date.now();
+        if (who) {
+          METRICS.forEach(function (m) { if (p.scores && m[0] in p.scores) { who.s[m[0]] = s[m[0]]; who.na = who.na || {}; who.na[m[0]] = na[m[0]]; } });
+          if (p.relation) who.relation = p.relation;
+          if (p.note) who.note = (who.note ? who.note + "\n" : "") + p.note;
+          who.updated = t; (who.hist = who.hist || []).push({ t: t, s: Object.assign({}, who.s), na: Object.assign({}, who.na) });
+        } else {
+          d.people.push({ id: it.id, name: p.name || "Someone", relation: p.relation || "", note: p.note || "", s: s, na: na, updated: t, hist: [{ t: t, s: Object.assign({}, s), na: Object.assign({}, na) }] });
+        }
+        added.people++;
+      }
+    }
+    function showLockKey() {
+      var str = lockString();
+      Kit.sheet(function (el, close) {
+        el.innerHTML = "<div><h2>Drop box for Claude</h2>" +
+          '<p class="hint">This is your vault\'s public <b>lock</b>. It can only put things <i>into</i> your vault, never read them, so it\'s safe to paste into a chat. Give it to Claude once, and Claude can add conversations and ratings through your site. They appear the next time you unlock.</p>' +
+          '<label for="lk">Your lock</label><textarea class="field" id="lk" rows="4" readonly style="font-family:var(--mono, monospace);font-size:12.5px">' + esc(str) + "</textarea>" +
+          '<div class="actions"><button class="btn" id="fC">Close</button><button class="btn primary" id="fCp">Copy lock</button></div></div>';
+        el.querySelector("#fC").onclick = close;
+        el.querySelector("#fCp").onclick = function () {
+          var ta = el.querySelector("#lk");
+          (navigator.clipboard ? navigator.clipboard.writeText(str) : Promise.reject()).then(function () { Kit.toast("Lock copied. Paste it to Claude."); })
+            .catch(function () { ta.focus(); ta.select(); Kit.toast("Selected. Copy it and paste it to Claude."); });
+        };
+      });
+    }
+
     // ---------- Unlocked app ----------
     function showApp() {
       app.dataset.state = "open";
@@ -212,7 +305,9 @@
         "<p>The vault locks when you leave the app or after 10 minutes idle. Nothing here is uploaded anywhere.</p>" +
         "<p><b>Forgetting the password means losing the data.</b> Keep an encrypted backup somewhere safe, such as Files or iCloud Drive. It's useless without your password.</p>" +
         '<div class="backup"><button class="btn small primary" id="bkBtn">Download encrypted backup</button><button class="btn small" id="pwBtn">Change password</button>' +
-        '<button class="btn small" id="plainBtn">Export readable copy</button></div></div></details>';
+        '<button class="btn small" id="plainBtn">Export readable copy</button></div>' +
+        "<p style=\"margin-top:14px\"><b>Drop box for Claude.</b> Claude can add conversations and ratings to your vault through your site, encrypted so only this phone can open them. Share your lock once to set it up.</p>" +
+        '<div class="backup"><button class="btn small" id="lockKeyBtn">Show my lock</button><button class="btn small" id="inboxBtn">Check for new items</button></div></div></details>';
       document.querySelectorAll("#tabs button").forEach(function (b) {
         b.setAttribute("aria-pressed", b.dataset.t === view.tab);
         b.onclick = function () { view.tab = b.dataset.t; showApp(); };
@@ -226,6 +321,8 @@
       };
       document.getElementById("pwBtn").onclick = changePassword;
       document.getElementById("plainBtn").onclick = exportPlain;
+      document.getElementById("lockKeyBtn").onclick = showLockKey;
+      document.getElementById("inboxBtn").onclick = function () { checkInbox().then(function () { Kit.toast("Inbox checked"); }); };
       if (view.tab === "diary") renderDiary(); else renderPeople();
     }
 

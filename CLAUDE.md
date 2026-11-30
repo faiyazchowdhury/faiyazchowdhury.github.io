@@ -11,6 +11,7 @@ app must work on a phone browser first.
 - `<slug>/`: each app lives in its own top-level folder with its own `index.html`.
 - `shared/`: `base.css` (palette, light/dark, buttons, sheets) and `store.js` (`window.Kit`: localStorage store with JSON backup/restore, toast, bottom sheet, escaping). Apps load them with `../shared/...`.
 - `guide/`: the "Make your own" page linked from the top of the launcher. Its "For Claude" section is what Claude reads when someone asks it to "read this guide", and `guide/app-launcher/SKILL.md`, a skill other people can hand to Claude to build a site like this. Keep the skill in step when the house rules here change.
+- `vault/`: Vault, a password-encrypted diary and people ratings kept only on Faiyaz's phone. Claude can add items through its drop box: put the app's public lock ("vault-lock-1:...", from Vault > Security and backups > Show my lock) in `vault/lock.txt`, write each item as a JSON file outside the repo (formats are in the header of `vault/tools/drop.mjs`), run `node vault/tools/drop.mjs <files>`, and commit `vault/inbox.json`. Items are encrypted to the lock, so only his phone can read them; never commit plaintext items or ask for his password.
 - `midee/`: a pre-built third-party bundle (Vite build, base `/midee/`). Don't hand-edit it; replace it with a fresh build when updating.
 
 ## Adding an app

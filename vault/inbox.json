@@ -1,0 +1,4 @@
+{
+  "about": "Encrypted drop box for Vault. Each item is encrypted to the vault's public lock (ECDH P-256 + AES-256-GCM); only the phone holding the vault's private key can open it. Add items with vault/tools/drop.mjs.",
+  "items": []
+}
