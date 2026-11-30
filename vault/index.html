@@ -155,7 +155,8 @@
         '<form id="lf" autocomplete="off"><input class="field" id="pw" type="password" placeholder="Password" autocomplete="' + (setup ? "new-password" : "current-password") + '" />' +
         (setup ? '<input class="field" id="pw2" type="password" placeholder="Same password again" autocomplete="new-password" />' : "") +
         '<button class="btn primary" type="submit">' + (setup ? "Create vault" : "Unlock") + '</button></form><div class="busy" id="busy"></div>' +
-        (setup ? "" : '<div class="row" style="justify-content:center"><button class="linkbtn" id="restoreBtn">Restore an encrypted backup</button></div>') + "</section>";
+        (setup ? "" : '<div class="row" style="justify-content:center;flex-direction:column;align-items:center;gap:2px"><button class="linkbtn" id="restoreBtn">Restore an encrypted backup</button>' +
+          '<button class="linkbtn" id="eraseBtn" style="color:var(--muted)">Forgot password? Start a new vault</button></div>') + "</section>";
       var pw = document.getElementById("pw"); setTimeout(function () { pw.focus(); }, 50);
       document.getElementById("lf").onsubmit = function (e) {
         e.preventDefault();
@@ -184,6 +185,8 @@
       };
       var rb = document.getElementById("restoreBtn");
       if (rb) rb.onclick = restoreBackup;
+      var eb = document.getElementById("eraseBtn");
+      if (eb) eb.onclick = eraseVault;
     }
     // What a wrong password produces: scrambled text, read-only, nothing saved.
     function showGarbage(text) {
@@ -478,6 +481,25 @@
           if (!confirm("Delete " + p.name + "?")) return;
           session.data.people = session.data.people.filter(function (x) { return x !== p; });
           persist(); close(); showApp();
+        };
+      });
+    }
+
+    // Without the password the data can't be opened, so the only way forward is a fresh, empty vault.
+    // This removes only the vault, never the other apps' data on this site.
+    function eraseVault() {
+      Kit.sheet(function (el, close) {
+        el.innerHTML = '<div><h2>Start a new vault?</h2>' +
+          '<p class="hint">Without the password, nobody can open what\'s in this vault. Starting over <b>permanently erases it</b> from this phone and gives you a new, empty vault with a new password. Your other apps\' data isn\'t touched.</p>' +
+          '<p class="hint" style="margin-top:8px">If you have an encrypted backup and remember <i>its</i> password, restore that instead. Drop-box items sent to the old vault\'s lock won\'t open in the new one, so you\'d share your new lock again.</p>' +
+          '<label for="fE">Type ERASE to confirm</label><input class="field" id="fE" autocomplete="off" autocapitalize="characters" />' +
+          '<div class="actions"><button class="btn" id="fC">Cancel</button><button class="btn" id="fOk" style="color:var(--bad)" disabled>Erase and start over</button></div></div>';
+        var input = el.querySelector("#fE"), ok = el.querySelector("#fOk");
+        input.oninput = function () { ok.disabled = input.value.trim().toUpperCase() !== "ERASE"; };
+        el.querySelector("#fC").onclick = close;
+        ok.onclick = function () {
+          try { localStorage.removeItem(STORE); } catch (e) {}
+          close(); showLock(); Kit.toast("Old vault erased. Create a new one.");
         };
       });
     }
