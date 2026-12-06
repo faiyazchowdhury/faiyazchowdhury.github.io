@@ -72,6 +72,14 @@ window.APPS = [
     section: "Learning",
   },
   {
+    slug: "potency",
+    name: "Potency",
+    blurb: "Rank countries by GDP, consumption, inequality and carbon",
+    glyph: "◎",
+    hue: 175,
+    section: "Learning",
+  },
+  {
     slug: "philosophy",
     name: "Philosophy",
     blurb: "Philosophies and ideas, measured on one scale of good",

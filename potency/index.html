@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Potency</title>
+  <meta name="description" content="Rank countries by GDP, consumption, and Potency metrics that account for inequality and carbon." />
+  <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Potency" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/base.css" />
+  <style>
+    .presets { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 6px; scrollbar-width: none; }
+    .presets::-webkit-scrollbar { display: none; }
+    .chip { flex: none; border: 0; border-radius: 999px; padding: 8px 12px; font-size: 13px; background: var(--surface); box-shadow: inset 0 0 0 1px var(--line); color: var(--muted); white-space: nowrap; }
+    .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); box-shadow: none; }
+    .controls { padding: 14px; margin-top: 8px; display: grid; gap: 14px; }
+    .ctl-label { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+    .ctl-label b { color: var(--fg); font-weight: 500; text-transform: none; letter-spacing: 0; font-size: 12.5px; text-align: right; }
+    .seg.full { display: flex; width: 100%; }
+    .seg.full button { flex: 1; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); height: 28px; }
+    .formula { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+    .formula b { color: var(--fg); font-weight: 500; }
+
+    .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 22px 0 4px; }
+    .chart-head h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 26px; line-height: 1.1; }
+    .chart-head .unit { font-size: 12px; color: var(--muted); text-align: right; flex: none; }
+    .find { width: 100%; margin: 8px 0 6px; }
+    .rows { list-style: none; }
+    .row { display: grid; grid-template-columns: 26px minmax(0, 7.2em) minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; border: 0; background: none; text-align: left; padding: 5px 2px; min-height: 34px; border-radius: 8px; }
+    .row:hover, .row:focus-visible, .row.hl { background: var(--surface); }
+    .row .rk { font-family: "JetBrains Mono", monospace; font-size: 11.5px; color: var(--muted); text-align: right; }
+    .row .nm { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .row .track { height: 14px; position: relative; }
+    .row .bar { position: absolute; left: 0; top: 0; bottom: 0; background: var(--accent); border-radius: 0 4px 4px 0; min-width: 2px; }
+    .row .bar.neg { background: var(--muted); }
+    .row.hl .bar { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--fg); }
+    .row .val { font-family: "JetBrains Mono", monospace; font-size: 11.5px; text-align: right; white-space: nowrap; }
+    .row .val small { display: block; font-size: 10px; color: var(--muted); }
+    .more { margin-top: 10px; }
+    .note { font-size: 12.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+    .nodata { font-size: 12.5px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+    .sheet-tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-top: 10px; }
+    .sheet-tbl td { padding: 6px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .sheet-tbl td:last-child { text-align: right; font-family: "JetBrains Mono", monospace; font-size: 12.5px; white-space: nowrap; padding-left: 10px; }
+    .sheet-tbl tr.sec td { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding-top: 14px; border: 0; text-align: left !important; font-family: inherit !important; }
+    details.about .body h3 { color: var(--fg); font-size: 14px; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="../">← Apps</a>
+    <header class="app-head">
+      <h1>Potency<em>.</em></h1>
+      <p class="sub">Rank countries by size, wealth, consumption, inequality and carbon, including the Potency metrics from your Gemini chat, with the math fixed.</p>
+    </header>
+
+    <div class="presets" id="presets" role="group" aria-label="Metric presets"></div>
+
+    <div class="card controls">
+      <div>
+        <div class="ctl-label">Measure of a person's share</div>
+        <div class="seg full" role="group" id="baseSeg">
+          <button data-v="gpc">GDP</button>
+          <button data-v="ppp">GDP (PPP)</button>
+          <button data-v="aic">Consumption</button>
+        </div>
+      </div>
+      <div>
+        <div class="ctl-label">Inequality penalty <b id="epsLbl"></b></div>
+        <input type="range" id="eps" min="0" max="3" step="0.5" aria-describedby="epsLbl" />
+      </div>
+      <div>
+        <div class="ctl-label">Carbon cost per tonne of CO₂ <b id="sccLbl"></b></div>
+        <input type="range" id="scc" min="0" max="400" step="10" aria-describedby="sccLbl" />
+      </div>
+      <div>
+        <div class="ctl-label">Combine with population</div>
+        <div class="seg full" role="group" id="formSeg">
+          <button data-v="per">Per person</button>
+          <button data-v="total">Total</button>
+          <button data-v="potency">Potency</button>
+        </div>
+      </div>
+      <div class="formula" id="formula"></div>
+    </div>
+
+    <div class="chart-head"><h2 id="title"></h2><span class="unit" id="unit"></span></div>
+    <input class="field find" id="find" type="search" placeholder="Find a country" autocomplete="off" aria-label="Find a country" />
+    <ul class="rows" id="rows"></ul>
+    <button class="btn ghost small more" id="moreBtn"></button>
+    <p class="nodata" id="nodata"></p>
+    <p class="note">Tap a country for all its numbers and ranks. Arrows show how far it moved since the previous view.</p>
+
+    <details class="about card">
+      <summary>What the metrics mean</summary>
+      <div class="body">
+        <p>Every ranking is built from one number per person, <b>x</b>, then combined with the population <b>N</b>:</p>
+        <ul>
+          <li><b>Per person:</b> x. The usual "per capita" figure.</li>
+          <li><b>Total:</b> N × x. With GDP, this is total GDP.</li>
+          <li><b>Potency:</b> N × x². Rewards being both big and rich. With GDP it equals total GDP × GDP per person.</li>
+        </ul>
+        <p><b>x starts from one of three measures:</b></p>
+        <ul>
+          <li><b>GDP:</b> output per person at market exchange rates.</li>
+          <li><b>GDP (PPP):</b> the same, adjusted for local prices.</li>
+          <li><b>Consumption:</b> actual individual consumption (AIC): everything people consume, including the healthcare, schooling and other services their government pays for, adjusted for prices.</li>
+        </ul>
+        <h3>The inequality penalty</h3>
+        <p>Plain Potency treats every country as if everyone earned the average. The slider replaces the average with what a person at a given point of the distribution has, assuming incomes follow a log-normal curve (the standard model) with the country's Gini index:</p>
+        <ul>
+          <li><b>0:</b> the average person. No penalty; this is plain Potency.</li>
+          <li><b>1:</b> the median person, the one in the middle.</li>
+          <li><b>3:</b> the most common income (the mode). This is the "Distributed Potency" from the chat. It's the harshest setting.</li>
+        </ul>
+        <p>In economics this is Atkinson's "equally distributed equivalent": the slider is how strongly you care about inequality, and the number shown is the equal income that society would value as much as the real, unequal one.</p>
+        <h3>The carbon cost</h3>
+        <p>This subtracts the damage of each person's yearly CO₂ emissions from x. The US EPA's 2023 estimate of that damage is about <b>$190 per tonne</b>. The emissions are those produced inside each country, so countries that import a lot of goods made elsewhere look a little cleaner than they are. With a carbon cost and an inequality penalty both on, this is the chat's "Genuine Sovereign" idea.</p>
+        <h3>What was fixed from the chat</h3>
+        <ul>
+          <li><b>Real data</b> from the World Bank replaces Gemini's invented figures.</li>
+          <li><b>The "most common income"</b> is derived from each country's real Gini index instead of guessed.</li>
+          <li><b>The "stolen wealth" penalty is left out.</b> There's no per-country data for it; the published estimates are rough global totals and are contested.</li>
+          <li><b>Negative values stay negative</b> in Potency (N × x × |x|), so a country whose carbon damage outweighs its output can't score as if it were rich.</li>
+        </ul>
+        <h3>Sources and caveats</h3>
+        <p>World Bank API, downloaded December 2026:</p>
+        <ul>
+          <li><b>GDP and population:</b> 2024.</li>
+          <li><b>Consumption:</b> International Comparison Program, 2021.</li>
+          <li><b>Gini:</b> the latest survey since 2005.</li>
+          <li><b>CO₂:</b> 2024.</li>
+        </ul>
+        <p>Caveats:</p>
+        <ul>
+          <li>Some countries' Gini figures (India and Bangladesh, for example) measure consumption rather than income. Consumption is more equal than income, so their penalty is milder.</li>
+          <li>Countries with fewer than a million people are left out.</li>
+          <li>A country missing a number is left out of rankings that need it.</li>
+        </ul>
+      </div>
+    </details>
+  </main>
+
+  <script src="../shared/store.js"></script>
+  <script src="data.js"></script>
+  <script>
+  (function () {
+    var esc = Kit.esc;
+    var COLS = ["id", "name", "pop", "gdp", "gpc", "ppp", "aic", "gini", "giniY", "co2"];
+    var C = window.POTENCY_DATA.map(function (r) { var o = {}; COLS.forEach(function (k, i) { o[k] = r[i]; }); return o; });
+
+    // Inverse of the standard normal CDF (Acklam's approximation).
+    function invNorm(p) {
+      var a = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239],
+          b = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.80131188771972, -13.28068155288572],
+          c = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783],
+          d = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416], q, r;
+      if (p < 0.02425) { q = Math.sqrt(-2 * Math.log(p)); return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+      if (p > 1 - 0.02425) { q = Math.sqrt(-2 * Math.log(1 - p)); return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) / ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1); }
+      q = p - 0.5; r = q * q;
+      return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q / (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
+    }
+    // Log-normal spread from a Gini index: G = 2Φ(σ/√2) − 1.
+    C.forEach(function (c) { if (c.gini != null) { var s = Math.SQRT2 * invNorm((c.gini / 100 + 1) / 2); c.s2 = s * s; } });
+
+    var BASES = { gpc: "GDP per person", ppp: "GDP per person (PPP)", aic: "consumption per person" };
+    var PRESETS = [
+      { name: "Total GDP", base: "gpc", eps: 0, scc: 0, form: "total" },
+      { name: "GDP per person", base: "gpc", eps: 0, scc: 0, form: "per" },
+      { name: "GDP per person (PPP)", base: "ppp", eps: 0, scc: 0, form: "per" },
+      { name: "Consumption per person", base: "aic", eps: 0, scc: 0, form: "per" },
+      { name: "GDP Potency", base: "gpc", eps: 0, scc: 0, form: "potency" },
+      { name: "Distributed Potency", base: "gpc", eps: 1, scc: 0, form: "potency" },
+      { name: "AIC Potency", base: "aic", eps: 0, scc: 0, form: "potency" },
+      { name: "Distributed AIC Potency", base: "aic", eps: 1, scc: 0, form: "potency" },
+      { name: "Genuine Distributed AIC Potency", base: "aic", eps: 1, scc: 190, form: "potency" },
+      { name: "Typical person's genuine consumption", base: "aic", eps: 1, scc: 190, form: "per" }
+    ];
+    var state = { base: "gpc", eps: 0, scc: 0, form: "total" };
+    try { var saved = JSON.parse(localStorage.getItem("potency:view") || "null"); if (saved && BASES[saved.base]) state = saved; } catch (e) {}
+    var showAll = false, prevRanks = null, prevKey = "", hl = null;
+
+    function needs(c) {
+      return c[state.base] != null && (state.eps === 0 || c.s2 != null) && (state.scc === 0 || c.co2 != null);
+    }
+    function xOf(c, st) {
+      st = st || state;
+      return (c[st.base] - st.scc * (c.co2 || 0)) * Math.exp(-st.eps * (c.s2 || 0) / 2);
+    }
+    function valueOf(c, st) {
+      st = st || state;
+      var x = xOf(c, st);
+      return st.form === "per" ? x : st.form === "total" ? c.pop * x : c.pop * x * Math.abs(x);
+    }
+    function ranking(st) {
+      var saveSt = state; state = st;
+      var list = C.filter(needs).map(function (c) { return { c: c, v: valueOf(c, st) }; });
+      state = saveSt;
+      list.sort(function (a, b) { return b.v - a.v; });
+      return list;
+    }
+
+    function money(v) {
+      var a = Math.abs(v), s = v < 0 ? "−" : "";
+      if (a >= 1e12) return s + "$" + (a / 1e12).toFixed(a >= 1e13 ? 1 : 2) + "T";
+      if (a >= 1e9) return s + "$" + (a / 1e9).toFixed(a >= 1e11 ? 0 : 1) + "B";
+      if (a >= 1e6) return s + "$" + (a / 1e6).toFixed(1) + "M";
+      return s + "$" + Math.round(a).toLocaleString("en-US");
+    }
+    var SUP = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+    function sci(v) {
+      if (v === 0) return "0";
+      var s = v < 0 ? "−" : "", a = Math.abs(v), e = Math.floor(Math.log10(a)), m = a / Math.pow(10, e);
+      return s + m.toFixed(2) + "×10" + String(e).split("").map(function (d) { return SUP[+d]; }).join("");
+    }
+    function fmt(v, form) { return form === "potency" ? sci(v) : money(v); }
+
+    function presetName() {
+      var p = PRESETS.find(function (p) { return p.base === state.base && p.eps === state.eps && p.scc === state.scc && p.form === state.form; });
+      return p ? p.name : null;
+    }
+    function epsText(e) {
+      return e === 0 ? "none (the average)" : e === 1 ? "1 (the median person)" : e === 3 ? "3 (the most common income)" : String(e);
+    }
+
+    function render() {
+      try { localStorage.setItem("potency:view", JSON.stringify(state)); } catch (e) {}
+      var key = JSON.stringify(state);
+      document.querySelectorAll("#baseSeg button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === state.base); });
+      document.querySelectorAll("#formSeg button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === state.form); });
+      document.getElementById("eps").value = state.eps;
+      document.getElementById("scc").value = state.scc;
+      document.getElementById("epsLbl").textContent = epsText(state.eps);
+      document.getElementById("sccLbl").textContent = state.scc === 0 ? "off" : "$" + state.scc + (state.scc === 190 ? " (EPA estimate)" : "");
+      var pn = presetName();
+      document.querySelectorAll("#presets .chip").forEach(function (b) { b.setAttribute("aria-pressed", b.textContent === pn); });
+
+      var x = BASES[state.base];
+      if (state.scc) x = x + " − $" + state.scc + " × CO₂ tonnes";
+      if (state.eps) x = (state.scc ? "(" + x + ")" : x) + " × inequality factor";
+      x = "<b>x</b> = " + x;
+      var f = state.form === "per" ? "score = x" : state.form === "total" ? "score = N × x" : "score = N × x²";
+      document.getElementById("formula").innerHTML = x + "<br>" + f + "  <span style=\"opacity:.7\">(N = population)</span>";
+
+      var title = pn || "Custom metric";
+      document.getElementById("title").textContent = title;
+      document.getElementById("unit").textContent = state.form === "potency" ? "people × $²" : state.form === "total" ? "US$ per year" : "US$ per person";
+
+      var list = ranking(state);
+      var ranks = {}; list.forEach(function (r, i) { ranks[r.c.id] = i + 1; });
+      var moved = prevRanks && prevKey !== key ? prevRanks : null;
+      var max = Math.max.apply(null, list.map(function (r) { return Math.abs(r.v); })) || 1;
+      var shown = showAll ? list : list.slice(0, 30);
+      if (hl && !showAll && ranks[hl] > 30) shown = shown.concat(list.filter(function (r) { return r.c.id === hl; }));
+      document.getElementById("rows").innerHTML = shown.map(function (r) {
+        var i = ranks[r.c.id], w = Math.abs(r.v) / max * 100, mv = "";
+        if (moved && moved[r.c.id]) {
+          var d = moved[r.c.id] - i;
+          if (d > 0) mv = "▲" + d; else if (d < 0) mv = "▼" + (-d);
+        }
+        return '<li><button class="row' + (hl === r.c.id ? " hl" : "") + '" data-id="' + r.c.id + '" aria-label="' + esc(r.c.name) + ", rank " + i + ", " + fmt(r.v, state.form) + '">' +
+          '<span class="rk">' + i + '</span><span class="nm">' + esc(r.c.name) + '</span>' +
+          '<span class="track"><span class="bar' + (r.v < 0 ? " neg" : "") + '" style="width:' + w.toFixed(2) + '%"></span></span>' +
+          '<span class="val">' + fmt(r.v, state.form) + (mv ? "<small>" + mv + "</small>" : "") + '</span></button></li>';
+      }).join("");
+      var mb = document.getElementById("moreBtn");
+      mb.style.display = list.length > 30 ? "" : "none";
+      mb.textContent = showAll ? "Show top 30" : "Show all " + list.length;
+      var missing = C.length - list.length;
+      document.getElementById("nodata").textContent = missing ? missing + " of " + C.length + " countries are left out because data for this metric is missing." : "";
+      document.querySelectorAll("#rows .row").forEach(function (b) { b.onclick = function () { detail(b.dataset.id); }; });
+      if (prevKey !== key) { prevRanks = ranks; prevKey = key; }
+    }
+
+    function detail(id) {
+      var c = C.find(function (c) { return c.id === id; });
+      hl = id; render();
+      function rk(p) { var l = ranking(p), i = l.findIndex(function (r) { return r.c.id === id; }); return i < 0 ? "no data" : "#" + (i + 1) + " of " + l.length; }
+      var rows = [
+        ["sec", "Data"],
+        ["Population", (c.pop / 1e6).toFixed(c.pop >= 1e8 ? 0 : 1) + "M"],
+        ["GDP", money(c.gdp)],
+        ["GDP per person", money(c.gpc)],
+        ["GDP per person (PPP)", c.ppp != null ? money(c.ppp) : "no data"],
+        ["Consumption per person (AIC, PPP)", c.aic != null ? money(c.aic) : "no data"],
+        ["Gini index", c.gini != null ? c.gini.toFixed(1) + " (" + c.giniY + ")" : "no data"],
+        ["CO₂ per person", c.co2 != null ? c.co2.toFixed(1) + " t" : "no data"],
+        ["sec", "Typical person"]
+      ];
+      if (c.s2 != null) {
+        rows.push(["Median GDP (est.)", money(c.gpc * Math.exp(-c.s2 / 2))]);
+        rows.push(["Most common GDP (est.)", money(c.gpc * Math.exp(-1.5 * c.s2))]);
+        if (c.aic != null) rows.push(["Median consumption (est.)", money(c.aic * Math.exp(-c.s2 / 2))]);
+      } else rows.push(["Needs a Gini index", "no data"]);
+      rows.push(["sec", "Ranks"]);
+      PRESETS.forEach(function (p) { rows.push([p.name, rk(p)]); });
+      Kit.sheet(function (el, close) {
+        el.innerHTML = "<h2>" + esc(c.name) + '</h2><table class="sheet-tbl">' + rows.map(function (r) {
+          return r[0] === "sec" ? '<tr class="sec"><td colspan="2">' + r[1] + "</td></tr>" : "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>";
+        }).join("") + '</table><div style="margin-top:14px"><button class="btn small" id="closeBtn">Close</button></div>';
+        el.querySelector("#closeBtn").onclick = close;
+      });
+    }
+
+    document.getElementById("presets").innerHTML = PRESETS.map(function (p, i) { return '<button class="chip" data-i="' + i + '">' + esc(p.name) + "</button>"; }).join("");
+    document.querySelectorAll("#presets .chip").forEach(function (b) {
+      b.onclick = function () { var p = PRESETS[b.dataset.i]; state = { base: p.base, eps: p.eps, scc: p.scc, form: p.form }; render(); };
+    });
+    document.querySelectorAll("#baseSeg button").forEach(function (b) { b.onclick = function () { state.base = b.dataset.v; render(); }; });
+    document.querySelectorAll("#formSeg button").forEach(function (b) { b.onclick = function () { state.form = b.dataset.v; render(); }; });
+    document.getElementById("eps").oninput = function () { state.eps = +this.value; render(); };
+    document.getElementById("scc").oninput = function () { state.scc = +this.value; render(); };
+    document.getElementById("moreBtn").onclick = function () { showAll = !showAll; render(); };
+    document.getElementById("find").oninput = function () {
+      var q = this.value.trim().toLowerCase();
+      if (!q) { hl = null; render(); return; }
+      var m = C.find(function (c) { return c.name.toLowerCase().indexOf(q) === 0; }) || C.find(function (c) { return c.name.toLowerCase().indexOf(q) >= 0; });
+      hl = m ? m.id : null; render();
+      var el = m && document.querySelector('.row[data-id="' + m.id + '"]');
+      if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    };
+    render();
+  })();
+  </script>
+</body>
+</html>
