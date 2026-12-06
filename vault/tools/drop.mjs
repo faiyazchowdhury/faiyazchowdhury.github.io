@@ -6,12 +6,12 @@
 //   node vault/tools/drop.mjs <item.json> [<item.json> ...]
 // The lock is read from vault/lock.txt (the "vault-lock-1:..." string from the app's "Show my lock").
 //
-// Item formats (JSON files):
-//   { "kind": "diary", "title": "...", "source": "Claude", "date": "2026-11-30", "text": "You: ...\nClaude: ..." }
-//   { "kind": "person", "name": "...", "relation": "Friend", "scores": { "trust": 8, "care": 9, "like": 9,
-//     "appraise": 7, "recognize": 6, "desire": null, "crave": null }, "note": "..." }
-//   Scores are 0-10; null means "not applicable". For an existing person (matched by name), only the
-//   scores given are updated.
+// Item format (JSON file):
+//   { "kind": "person", "name": "...", "relation": "Friend", "stage": "long", "scores": { "trust": 8, "care": 9,
+//     "like": 9, "appraise": 7, "recognize": 6, "desire": null, "crave": null }, "note": "..." }
+//   Scores are 0-10; null means "not applicable". "stage" is "early" (the first months, scored with the early
+//   weights) or "long" (the default). For an existing person (matched by name), only the fields given are updated.
+//   The Vault's diary was retired (its chats live in Claude), so "diary" items are no longer accepted.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,7 +35,8 @@ const files = process.argv.slice(2);
 if (!files.length) { console.error("Give at least one item .json file"); process.exit(1); }
 for (const f of files) {
   const item = JSON.parse(readFileSync(f, "utf8"));
-  if (!["diary", "person"].includes(item.kind)) { console.error(`${f}: kind must be "diary" or "person"`); process.exit(1); }
+  if (item.kind !== "person") { console.error(`${f}: kind must be "person"`); process.exit(1); }
+  if (item.stage && !["early", "long"].includes(item.stage)) { console.error(`${f}: stage must be "early" or "long"`); process.exit(1); }
   if (typeof item.date === "string") item.date = new Date(item.date.length === 10 ? item.date + "T12:00:00" : item.date).getTime();
   const eph = await crypto.subtle.generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveKey"]);
   const aes = await crypto.subtle.deriveKey({ name: "ECDH", public: recipient }, eph.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt"]);

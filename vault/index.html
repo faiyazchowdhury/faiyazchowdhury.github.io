@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Vault</title>
-  <meta name="description" content="A password-encrypted diary and private notes, stored only on this device." />
+  <meta name="description" content="Password-encrypted ratings of the people in your life, stored only on this device." />
   <meta name="robots" content="noindex" />
   <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
@@ -43,15 +43,6 @@
     .mini i b { position: absolute; left: 0; right: 0; bottom: 0; display: block; }
     .mini-l { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; font-size: 9.5px; color: var(--muted); text-align: center; margin-top: 2px; }
 
-    .reader h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 32px; line-height: 1.1; margin-top: 10px; }
-    .reader .m { color: var(--muted); font-size: 13px; margin-top: 6px; }
-    .convo { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
-    .convo p { font-size: 15.5px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .turn { max-width: 90%; padding: 9px 13px 10px; border-radius: 16px; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .turn .who { display: block; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 2px; }
-    .turn.me { align-self: flex-end; background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-bottom-right-radius: 5px; }
-    .turn.ai { align-self: flex-start; background: var(--surface-2); border-bottom-left-radius: 5px; }
-
     .metric { margin-top: 14px; }
     .metric .h { display: flex; align-items: baseline; gap: 8px; }
     .metric .h b { font-weight: 600; font-size: 15px; }
@@ -61,6 +52,14 @@
     .metric .na { display: inline-flex !important; align-items: center; gap: 6px; font-size: 12.5px !important; margin: 0 0 0 8px !important; color: var(--muted) !important; }
     .metric.off input[type="range"] { opacity: .3; }
     textarea.field { font-size: 15px; }
+    .stage { margin-top: 14px; }
+    .stage .seg { display: flex; width: 100%; }
+    .stage .seg button { flex: 1; }
+    .tag { display: inline-block; font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+    .wtable { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    .wtable td, .wtable th { padding: 3px 0; text-align: right; font-weight: 400; }
+    .wtable td:first-child, .wtable th:first-child { text-align: left; }
+    .wtable th { color: var(--muted); font-size: 11px; }
     .garbage { font-family: "JetBrains Mono", monospace; font-size: 12.5px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; white-space: pre-wrap; padding: 14px; }
   </style>
 </head>
@@ -72,16 +71,19 @@
   (function () {
     var esc = Kit.esc, uid = Kit.uid, app = document.getElementById("app");
     var STORE = "vault:v1", ITER = 600000, IDLE_MS = 10 * 60 * 1000;
-    // Your seven relationship metrics. Weights are the long-term research-based estimates (they sum to 1).
+    // Your seven relationship metrics: [key, name, meaning, long-term weight, early weight].
+    // Weights are research-based estimates; each column sums to 1. "Early" is the first months of knowing someone.
     var METRICS = [
-      ["trust", "Trust", "You believe they'll act in your interest and keep their word, even when you're not there.", 0.22],
-      ["care", "Care", "You empathize with them and look after them. Their pain is your pain.", 0.20],
-      ["like", "Like", "Being with them makes you happy. You enjoy their company.", 0.20],
-      ["appraise", "Appraise", "You value their opinion, in life or skill.", 0.15],
-      ["recognize", "Recognize", "They have consequence on your life or the world.", 0.10],
-      ["desire", "Desire", "You want them sexually.", 0.10],
-      ["crave", "Crave", "You want more of them. Healthy as wanting; a warning sign as needing.", 0.03]
+      ["trust", "Trust", "You believe they'll act in your interest and keep their word, even when you're not there.", 0.22, 0.10],
+      ["care", "Care", "You empathize with them and look after them. Their pain is your pain.", 0.20, 0.15],
+      ["like", "Like", "Being with them makes you happy. You enjoy their company.", 0.20, 0.25],
+      ["appraise", "Appraise", "You value their opinion, in life or skill.", 0.15, 0.12],
+      ["recognize", "Recognize", "They have consequence on your life or the world.", 0.10, 0.08],
+      ["desire", "Desire", "You want them sexually.", 0.10, 0.20],
+      ["crave", "Crave", "You want more of them. Healthy as wanting; a warning sign as needing.", 0.03, 0.10]
     ];
+    var STAGES = { long: "Long-term", early: "Early" };
+    function weight(m, stage) { return stage === "early" ? m[4] : m[3]; }
     var OPTIONAL = { desire: 1, crave: 1 };
 
     // ---------- Encoding helpers ----------
@@ -123,7 +125,7 @@
 
     // ---------- Session (only in memory) ----------
     var session = null; // { key, salt, data }
-    var view = { tab: "diary", open: null, q: "" };
+    var view = {};
     var idleTimer = null;
     function touch() { clearTimeout(idleTimer); if (session) idleTimer = setTimeout(lock, IDLE_MS); }
     ["pointerdown", "keydown", "scroll"].forEach(function (ev) { document.addEventListener(ev, touch, { passive: true }); });
@@ -131,7 +133,6 @@
     function lock() {
       session = null; clearTimeout(idleTimer);
       document.querySelectorAll(".sheet-wrap").forEach(function (w) { w.remove(); document.body.style.overflow = ""; });
-      view = { tab: view.tab, open: null, q: "" };
       showLock();
     }
     var saving = Promise.resolve();
@@ -149,7 +150,7 @@
       var rec = stored();
       var setup = !rec;
       app.innerHTML = '<a class="back" href="../">← Apps</a><section class="lock"><div class="ic">🔒</div><h2>' + (setup ? "Create your vault" : "Vault") + "</h2>" +
-        (setup ? "<p>Choose a password. It <b>is</b> the encryption key: your diary and ratings are scrambled with it and stored only on this phone.</p>" +
+        (setup ? "<p>Choose a password. It <b>is</b> the encryption key: your ratings are scrambled with it and stored only on this phone.</p>" +
                  '<p class="warn">If you forget it, nobody can recover your data, not even with the site\'s code. Use something you\'ll remember, at least 10 characters.</p>'
                : "<p>Enter your password.</p>") +
         '<form id="lf" autocomplete="off"><input class="field" id="pw" type="password" placeholder="Password" autocomplete="' + (setup ? "new-password" : "current-password") + '" />' +
@@ -246,10 +247,7 @@
           if (!added.diary && !added.people) return;
           persist();
           if (session && app.dataset.state === "open" && !view.open) showApp();
-          var bits = [];
-          if (added.diary) bits.push(added.diary + " conversation" + (added.diary === 1 ? "" : "s"));
-          if (added.people) bits.push(added.people + " rating" + (added.people === 1 ? "" : "s"));
-          Kit.toast("Added from Claude: " + bits.join(" and "));
+          if (added.people) Kit.toast("Added from Claude: " + added.people + " rating" + (added.people === 1 ? "" : "s"));
         });
       }).catch(function () {});
     }
@@ -267,13 +265,15 @@
         });
         var who = d.people.find(function (x) { return x.name.toLowerCase() === String(p.name || "").toLowerCase(); });
         var t = p.date || it.t || Date.now();
+        var stage = STAGES[p.stage] ? p.stage : null;
         if (who) {
+          if (stage) who.stage = stage;
           METRICS.forEach(function (m) { if (p.scores && m[0] in p.scores) { who.s[m[0]] = s[m[0]]; who.na = who.na || {}; who.na[m[0]] = na[m[0]]; } });
           if (p.relation) who.relation = p.relation;
           if (p.note) who.note = (who.note ? who.note + "\n" : "") + p.note;
-          who.updated = t; (who.hist = who.hist || []).push({ t: t, s: Object.assign({}, who.s), na: Object.assign({}, who.na) });
+          who.updated = t; (who.hist = who.hist || []).push({ t: t, s: Object.assign({}, who.s), na: Object.assign({}, who.na), stage: who.stage || "long" });
         } else {
-          d.people.push({ id: it.id, name: p.name || "Someone", relation: p.relation || "", note: p.note || "", s: s, na: na, updated: t, hist: [{ t: t, s: Object.assign({}, s), na: Object.assign({}, na) }] });
+          d.people.push({ id: it.id, name: p.name || "Someone", relation: p.relation || "", note: p.note || "", stage: stage || "long", s: s, na: na, updated: t, hist: [{ t: t, s: Object.assign({}, s), na: Object.assign({}, na), stage: stage || "long" }] });
         }
         added.people++;
       }
@@ -282,7 +282,7 @@
       var str = lockString();
       Kit.sheet(function (el, close) {
         el.innerHTML = "<div><h2>Drop box for Claude</h2>" +
-          '<p class="hint">This is your vault\'s public <b>lock</b>. It can only put things <i>into</i> your vault, never read them, so it\'s safe to paste into a chat. Give it to Claude once, and Claude can add conversations and ratings through your site. They appear the next time you unlock.</p>' +
+          '<p class="hint">This is your vault\'s public <b>lock</b>. It can only put things <i>into</i> your vault, never read them, so it\'s safe to paste into a chat. Give it to Claude once, and Claude can add ratings through your site. They appear the next time you unlock.</p>' +
           '<label for="lk">Your lock</label><textarea class="field" id="lk" rows="4" readonly style="font-family:var(--mono, monospace);font-size:12.5px">' + esc(str) + "</textarea>" +
           '<div class="actions"><button class="btn" id="fC">Close</button><button class="btn primary" id="fCp">Copy lock</button></div></div>';
         el.querySelector("#fC").onclick = close;
@@ -298,10 +298,8 @@
     function showApp() {
       app.dataset.state = "open";
       var d = session.data;
-      if (view.open) return view.open.kind === "entry" ? showEntry(view.open.id) : null;
       app.innerHTML = '<div class="topbar"><a class="back" href="../">← Apps</a><button class="btn small" id="lockBtn">🔒 Lock</button></div>' +
-        '<header class="app-head" style="margin-bottom:12px"><h1>Vault<em>.</em></h1><p class="sub">Encrypted on this phone · locks when you leave</p></header>' +
-        '<div class="seg tabs" id="tabs"><button data-t="diary" style="flex:1">Diary · ' + d.diary.length + '</button><button data-t="people" style="flex:1">People · ' + d.people.length + "</button></div>" +
+        '<header class="app-head" style="margin-bottom:12px"><h1>Vault<em>.</em></h1><p class="sub">' + d.people.length + (d.people.length === 1 ? " person" : " people") + ' · encrypted on this phone · locks when you leave</p></header>' +
         '<div id="pane"></div>' +
         '<details class="about card"><summary>Security and backups</summary><div class="body">' +
         "<p>Everything here is encrypted with AES-256 using a key made from your password (PBKDF2, 600,000 rounds). This phone stores only the scrambled version: never your password or the readable text. A wrong password shows scrambled noise instead of an error.</p>" +
@@ -309,12 +307,9 @@
         "<p><b>Forgetting the password means losing the data.</b> Keep an encrypted backup somewhere safe, such as Files or iCloud Drive. It's useless without your password.</p>" +
         '<div class="backup"><button class="btn small primary" id="bkBtn">Download encrypted backup</button><button class="btn small" id="pwBtn">Change password</button>' +
         '<button class="btn small" id="plainBtn">Export readable copy</button></div>' +
-        "<p style=\"margin-top:14px\"><b>Drop box for Claude.</b> Claude can add conversations and ratings to your vault through your site, encrypted so only this phone can open them. Share your lock once to set it up.</p>" +
+        (d.diary && d.diary.length ? "<p><b>Archived chats.</b> " + (d.diary.length === 1 ? "The AI conversation you saved before the diary was retired is still kept, encrypted, in this vault. <b>Export readable copy</b> includes it." : "The " + d.diary.length + " AI conversations you saved before the diary was retired are still kept, encrypted, in this vault. <b>Export readable copy</b> includes them.") + "</p>" : "") +
+        "<p style=\"margin-top:14px\"><b>Drop box for Claude.</b> Claude can add ratings to your vault through your site, encrypted so only this phone can open them. Share your lock once to set it up.</p>" +
         '<div class="backup"><button class="btn small" id="lockKeyBtn">Show my lock</button><button class="btn small" id="inboxBtn">Check for new items</button></div></div></details>';
-      document.querySelectorAll("#tabs button").forEach(function (b) {
-        b.setAttribute("aria-pressed", b.dataset.t === view.tab);
-        b.onclick = function () { view.tab = b.dataset.t; showApp(); };
-      });
       document.getElementById("lockBtn").onclick = lock;
       document.getElementById("bkBtn").onclick = function () {
         saving.then(function () {
@@ -326,97 +321,13 @@
       document.getElementById("plainBtn").onclick = exportPlain;
       document.getElementById("lockKeyBtn").onclick = showLockKey;
       document.getElementById("inboxBtn").onclick = function () { checkInbox().then(function () { Kit.toast("Inbox checked"); }); };
-      if (view.tab === "diary") renderDiary(); else renderPeople();
-    }
-
-    // ----- Diary -----
-    function renderDiary() {
-      var d = session.data, q = view.q.toLowerCase();
-      var list = d.diary.slice().sort(function (a, b) { return b.date - a.date; })
-        .filter(function (e) { return !q || (e.title + " " + e.source + " " + e.text).toLowerCase().indexOf(q) >= 0; });
-      document.getElementById("pane").innerHTML =
-        '<div class="row"><button class="btn primary" id="addEntry">+ Add conversation</button><button class="btn" id="fileEntry">Import a text file</button></div>' +
-        (d.diary.length > 3 ? '<input class="field" id="dq" type="search" placeholder="Search the diary" style="margin-top:10px" value="' + esc(view.q) + '" />' : "") +
-        '<ul class="list">' + list.map(function (e) {
-          return '<li><button class="item" data-e="' + e.id + '"><div class="t">' + esc(e.title || "Untitled") + '</div><div class="m">' +
-            esc(new Date(e.date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })) + (e.source ? " · " + esc(e.source) : "") +
-            '</div><div class="p">' + esc(e.text.slice(0, 220)) + "</div></button></li>";
-        }).join("") + "</ul>" +
-        (d.diary.length ? "" : '<p class="empty">No conversations yet. Copy a chat from an AI app and paste it in.</p>');
-      document.getElementById("addEntry").onclick = function () { editEntry(null); };
-      document.getElementById("fileEntry").onclick = importFile;
-      var dq = document.getElementById("dq");
-      if (dq) dq.oninput = function () { view.q = dq.value; renderDiary(); var n = document.getElementById("dq"); n.focus(); n.setSelectionRange(n.value.length, n.value.length); };
-      document.querySelectorAll("[data-e]").forEach(function (b) { b.onclick = function () { view.open = { kind: "entry", id: b.dataset.e }; showEntry(b.dataset.e); }; });
-    }
-    var ME = /^(you|me|user|human|i|q|faiyaz)\s*:\s*/i, AI = /^(claude|chatgpt|gpt|assistant|ai|gemini|copilot|a|bot)\s*:\s*/i;
-    function convoHtml(text) {
-      var blocks = [], cur = null;
-      text.replace(/\r\n/g, "\n").split("\n").forEach(function (line) {
-        var m = ME.exec(line), a = AI.exec(line);
-        if (m || a) { cur = { who: m ? "me" : "ai", label: (m || a)[1], text: line.slice((m || a)[0].length) }; blocks.push(cur); return; }
-        if (cur) cur.text += "\n" + line; else blocks.push({ who: null, text: line });
-      });
-      if (!blocks.some(function (b) { return b.who; })) return text.split(/\n{2,}/).map(function (p) { return "<p>" + esc(p) + "</p>"; }).join("");
-      return blocks.map(function (b) {
-        var t = b.text.replace(/^\n+|\n+$/g, "");
-        if (!b.who) return t ? "<p>" + esc(t) + "</p>" : "";
-        return '<div class="turn ' + b.who + '"><span class="who">' + esc(b.label) + "</span>" + esc(t) + "</div>";
-      }).join("");
-    }
-    function showEntry(id) {
-      var e = session.data.diary.find(function (x) { return x.id === id; });
-      if (!e) { view.open = null; return showApp(); }
-      app.innerHTML = '<div class="topbar"><button class="linkbtn" id="backList" style="text-decoration:none">← Diary</button><button class="btn small" id="lockBtn">🔒 Lock</button></div>' +
-        '<article class="reader"><h2>' + esc(e.title || "Untitled") + '</h2><div class="m">' + esc(new Date(e.date).toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "long", year: "numeric" })) +
-        (e.source ? " · " + esc(e.source) : "") + '</div><div class="convo">' + convoHtml(e.text) + "</div>" +
-        '<div class="row"><button class="btn" id="editE">Edit</button><button class="btn" id="copyE">Copy text</button></div></article>';
-      document.getElementById("backList").onclick = function () { view.open = null; showApp(); };
-      document.getElementById("lockBtn").onclick = lock;
-      document.getElementById("editE").onclick = function () { editEntry(e); };
-      document.getElementById("copyE").onclick = function () { navigator.clipboard && navigator.clipboard.writeText(e.text).then(function () { Kit.toast("Copied"); }); };
-      scrollTo(0, 0);
-    }
-    function editEntry(e, prefill) {
-      Kit.sheet(function (el, close) {
-        var dateStr = new Date(e ? e.date : Date.now()); dateStr = dateStr.getFullYear() + "-" + String(dateStr.getMonth() + 1).padStart(2, "0") + "-" + String(dateStr.getDate()).padStart(2, "0");
-        el.innerHTML = "<div><h2>" + (e ? "Edit conversation" : "New conversation") + "</h2>" +
-          '<label for="fT">Title</label><input class="field" id="fT" placeholder="What was it about?" value="' + esc(e ? e.title : (prefill && prefill.title) || "") + '" />' +
-          '<div style="display:flex;gap:8px"><div style="flex:1"><label for="fS">With</label><input class="field" id="fS" placeholder="Claude, ChatGPT…" value="' + esc(e ? e.source : "Claude") + '" /></div>' +
-          '<div style="flex:1"><label for="fD">Date</label><input class="field" id="fD" type="date" value="' + dateStr + '" /></div></div>' +
-          '<label for="fX">Conversation</label><textarea class="field" id="fX" rows="12" placeholder="Paste the conversation. Lines starting with &quot;You:&quot; and &quot;Claude:&quot; show as chat bubbles.">' + esc(e ? e.text : (prefill && prefill.text) || "") + "</textarea>" +
-          '<div class="actions">' + (e ? '<button class="btn" id="fDel" style="color:var(--bad)">Delete</button>' : "") + '<button class="btn" id="fC">Cancel</button><button class="btn primary" id="fOk">Save</button></div></div>';
-        el.querySelector("#fC").onclick = close;
-        el.querySelector("#fOk").onclick = function () {
-          var text = el.querySelector("#fX").value; if (!text.trim()) return;
-          var dv = el.querySelector("#fD").value, dt = dv ? new Date(dv + "T12:00:00").getTime() : Date.now();
-          var o = e || { id: uid() };
-          o.title = el.querySelector("#fT").value.trim(); o.source = el.querySelector("#fS").value.trim(); o.text = text; o.date = dt;
-          if (!e) session.data.diary.push(o);
-          persist(); close();
-          if (view.open) showEntry(o.id); else showApp();
-          Kit.toast("Saved, encrypted");
-        };
-        if (e) el.querySelector("#fDel").onclick = function () {
-          if (!confirm("Delete this conversation?")) return;
-          session.data.diary = session.data.diary.filter(function (x) { return x !== e; });
-          persist(); close(); view.open = null; showApp();
-        };
-      });
-    }
-    function importFile() {
-      var input = document.createElement("input"); input.type = "file"; input.accept = ".txt,.md,text/plain,text/markdown";
-      input.onchange = function () {
-        var f = input.files && input.files[0]; if (!f) return;
-        f.text().then(function (t) { editEntry(null, { title: f.name.replace(/\.(txt|md)$/i, ""), text: t }); });
-      };
-      input.click();
+      renderPeople();
     }
 
     // ----- People -----
     function scoreOf(p) {
       var sum = 0, w = 0;
-      METRICS.forEach(function (m) { if (p.na && p.na[m[0]]) return; sum += (p.s[m[0]] || 0) * m[3]; w += m[3]; });
+      METRICS.forEach(function (m) { if (p.na && p.na[m[0]]) return; var k = weight(m, p.stage); sum += (p.s[m[0]] || 0) * k; w += k; });
       return w ? sum / w : 0;
     }
     function hue(score) { return Math.round(score * 12.5); }
@@ -428,24 +339,30 @@
         '<ul class="list">' + list.map(function (p) {
           var sc = scoreOf(p);
           return '<li><button class="item" data-p="' + p.id + '"><div class="person"><span class="score" style="background:hsl(' + hue(sc) + ',55%,45%)">' + sc.toFixed(1) + "</span>" +
-            '<div class="info"><div class="t">' + esc(p.name) + '</div><div class="m">' + esc(p.relation || "") + (p.updated ? (p.relation ? " · " : "") + "rated " + esc(new Date(p.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" })) : "") + "</div>" +
+            '<div class="info"><div class="t">' + esc(p.name) + (p.stage === "early" ? '<span class="tag">early</span>' : "") + '</div><div class="m">' + esc(p.relation || "") + (p.updated ? (p.relation ? " · " : "") + "rated " + esc(new Date(p.updated).toLocaleDateString(undefined, { day: "numeric", month: "short" })) : "") + "</div>" +
             '<div class="mini">' + METRICS.map(function (m) {
               var na = p.na && p.na[m[0]], v = p.s[m[0]] || 0;
               return "<i>" + (na ? "" : '<b style="height:' + v * 10 + "%;background:hsl(" + hue(v) + ',55%,48%)"></b>') + "</i>";
             }).join("") + '</div><div class="mini-l">' + METRICS.map(function (m) { return "<span>" + m[1].slice(0, 3) + "</span>"; }).join("") + "</div></div></div></button></li>";
         }).join("") + "</ul>" +
-        (d.people.length ? '<p class="hint" style="margin-top:12px">The score is a weighted average out of 10: Trust 22%, Care 20%, Like 20%, Appraise 15%, Recognize 10%, Desire 10%, Crave 3%. Metrics marked n/a are left out.</p>'
+        (d.people.length ? '<p class="hint" style="margin-top:12px">The score is a weighted average out of 10. Metrics marked n/a are left out, and the rest are scaled up to fill their share. People marked <b>early</b> (the first months) use the early weights:</p>' +
+          '<table class="wtable hint"><tr><th>Metric</th><th>Long-term</th><th>Early</th></tr>' + METRICS.map(function (m) {
+            return "<tr><td>" + m[1] + "</td><td>" + Math.round(m[3] * 100) + "%</td><td>" + Math.round(m[4] * 100) + "%</td></tr>";
+          }).join("") + "</table>"
           : '<p class="empty">Add the people in your life and rate how you feel toward each.</p>');
       document.getElementById("addP").onclick = function () { editPerson(null); };
       document.querySelectorAll("[data-p]").forEach(function (b) { b.onclick = function () { editPerson(d.people.find(function (x) { return x.id === b.dataset.p; })); }; });
     }
     function editPerson(p) {
-      var s = {}, na = {};
+      var s = {}, na = {}, stage = p ? (p.stage || "long") : "early";
       METRICS.forEach(function (m) { s[m[0]] = p ? (p.s[m[0]] || 0) : 5; na[m[0]] = p ? !!(p.na && p.na[m[0]]) : !!OPTIONAL[m[0]]; });
       Kit.sheet(function (el, close) {
         el.innerHTML = "<div><h2>" + (p ? esc(p.name) : "New person") + "</h2>" +
           '<div style="display:flex;gap:8px"><div style="flex:1.4"><label for="fN">Name</label><input class="field" id="fN" value="' + esc(p ? p.name : "") + '" /></div>' +
           '<div style="flex:1"><label for="fR">Relation</label><input class="field" id="fR" placeholder="Friend, family…" value="' + esc(p ? p.relation || "" : "") + '" /></div></div>' +
+          '<div class="stage"><div class="seg" role="group" aria-label="How long you\'ve known them" id="fSt">' + Object.keys(STAGES).reverse().map(function (k) {
+            return '<button type="button" data-st="' + k + '" aria-pressed="' + (k === stage) + '">' + STAGES[k] + "</button>";
+          }).join("") + '</div><div class="d hint" id="fStH" style="margin-top:4px"></div></div>' +
           METRICS.map(function (m) {
             return '<div class="metric' + (na[m[0]] ? " off" : "") + '" id="m-' + m[0] + '"><div class="h"><b>' + m[1] + "</b>" +
               (OPTIONAL[m[0]] ? '<label class="na"><input type="checkbox" data-na="' + m[0] + '"' + (na[m[0]] ? " checked" : "") + " /> n/a</label>" : "") +
@@ -465,14 +382,23 @@
           el.querySelector('[data-m="' + k + '"]').disabled = na[k];
           el.querySelector("#v-" + k).textContent = na[k] ? "–" : s[k];
         });
+        function stageHint() {
+          el.querySelector("#fStH").textContent = stage === "early"
+            ? "First months: Like, Desire and Crave count more; Trust hasn't been tested yet, so it counts less."
+            : "Known for a while: Trust, Care and Like count most; Desire and Crave count less.";
+          el.querySelectorAll("[data-st]").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.st === stage); });
+        }
+        stageHint();
+        el.querySelectorAll("[data-st]").forEach(function (b) { b.onclick = function () { stage = b.dataset.st; stageHint(); }; });
         el.querySelector("#fC").onclick = close;
         el.querySelector("#fOk").onclick = function () {
           var name = el.querySelector("#fN").value.trim(); if (!name) return;
           var o = p || { id: uid(), hist: [] };
-          var changed = !p || METRICS.some(function (m) { return o.s[m[0]] !== s[m[0]] || !!(o.na && o.na[m[0]]) !== na[m[0]]; });
+          var changed = !p || (o.stage || "long") !== stage || METRICS.some(function (m) { return o.s[m[0]] !== s[m[0]] || !!(o.na && o.na[m[0]]) !== na[m[0]]; });
+          o.stage = stage;
           o.name = name; o.relation = el.querySelector("#fR").value.trim(); o.note = el.querySelector("#fO").value;
           o.s = Object.assign({}, s); o.na = Object.assign({}, na);
-          if (changed) { o.updated = Date.now(); (o.hist = o.hist || []).push({ t: o.updated, s: Object.assign({}, s), na: Object.assign({}, na) }); }
+          if (changed) { o.updated = Date.now(); (o.hist = o.hist || []).push({ t: o.updated, s: Object.assign({}, s), na: Object.assign({}, na), stage: stage }); }
           if (!p) session.data.people.push(o);
           persist(); close(); showApp();
           if (!na.crave && s.crave >= 9) Kit.toast("High Crave: check it's wanting, not needing.");
@@ -538,17 +464,19 @@
       });
     }
     function exportPlain() {
-      if (!confirm("This saves a readable, unencrypted copy of your diary and ratings. Anyone who opens the file can read it. Continue?")) return;
+      if (!confirm("This saves a readable, unencrypted copy of your ratings (and any archived chats). Anyone who opens the file can read it. Continue?")) return;
       var d = session.data;
-      var md = "# Vault export\n\nExported " + Kit.stamp(Date.now()) + ". This file is NOT encrypted.\n\n## People\n\n| Name | Relation | Score | " + METRICS.map(function (m) { return m[1]; }).join(" | ") + " |\n|---|---|---|" + METRICS.map(function () { return "---"; }).join("|") + "|\n" +
-        d.people.map(function (p) { return "| " + p.name + " | " + (p.relation || "") + " | " + scoreOf(p).toFixed(1) + " | " + METRICS.map(function (m) { return p.na && p.na[m[0]] ? "n/a" : p.s[m[0]]; }).join(" | ") + " |"; }).join("\n") +
-        "\n\n## Diary\n\n" + d.diary.slice().sort(function (a, b) { return a.date - b.date; }).map(function (e) {
+      var md = "# Vault export\n\nExported " + Kit.stamp(Date.now()) + ". This file is NOT encrypted.\n\n## People\n\n| Name | Relation | Stage | Score | " + METRICS.map(function (m) { return m[1]; }).join(" | ") + " |\n|---|---|---|---|" + METRICS.map(function () { return "---"; }).join("|") + "|\n" +
+        d.people.map(function (p) { return "| " + p.name + " | " + (p.relation || "") + " | " + STAGES[p.stage || "long"] + " | " + scoreOf(p).toFixed(1) + " | " + METRICS.map(function (m) { return p.na && p.na[m[0]] ? "n/a" : p.s[m[0]]; }).join(" | ") + " |"; }).join("\n") +
+        (d.diary.length ? "\n\n## Archived chats\n\n" : "") + d.diary.slice().sort(function (a, b) { return a.date - b.date; }).map(function (e) {
           return "### " + (e.title || "Untitled") + "\n\n" + Kit.stamp(e.date).slice(0, 10) + (e.source ? " · " + e.source : "") + "\n\n" + e.text + "\n";
         }).join("\n");
-      var rows = [["Name", "Relation", "Score"].concat(METRICS.map(function (m) { return m[1]; })).concat(["Notes", "Last rated"])].concat(d.people.map(function (p) {
-        return [p.name, p.relation || "", scoreOf(p).toFixed(1)].concat(METRICS.map(function (m) { return p.na && p.na[m[0]] ? "n/a" : p.s[m[0]]; })).concat([p.note || "", p.updated ? Kit.stamp(p.updated) : ""]);
+      var rows = [["Name", "Relation", "Stage", "Score"].concat(METRICS.map(function (m) { return m[1]; })).concat(["Notes", "Last rated"])].concat(d.people.map(function (p) {
+        return [p.name, p.relation || "", STAGES[p.stage || "long"], scoreOf(p).toFixed(1)].concat(METRICS.map(function (m) { return p.na && p.na[m[0]] ? "n/a" : p.s[m[0]]; })).concat([p.note || "", p.updated ? Kit.stamp(p.updated) : ""]);
       }));
-      Kit.exportData("vault", [{ name: "people.csv", rows: rows }, { name: "diary.csv", rows: [["Date", "Title", "With", "Conversation"]].concat(d.diary.map(function (e) { return [Kit.stamp(e.date), e.title, e.source, e.text]; })) }], md, d);
+      var tables = [{ name: "people.csv", rows: rows }];
+      if (d.diary.length) tables.push({ name: "archived-chats.csv", rows: [["Date", "Title", "With", "Conversation"]].concat(d.diary.map(function (e) { return [Kit.stamp(e.date), e.title, e.source, e.text]; })) });
+      Kit.exportData("vault", tables, md, d);
     }
 
     showLock();

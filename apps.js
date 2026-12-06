@@ -50,7 +50,7 @@ window.APPS = [
   {
     slug: "vault",
     name: "Vault",
-    blurb: "Password-encrypted diary and people ratings, on this phone only",
+    blurb: "Password-encrypted ratings of the people in your life, on this phone only",
     glyph: "🔒",
     hue: 230,
     section: "Lifestyle",
