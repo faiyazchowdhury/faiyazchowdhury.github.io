@@ -52,6 +52,22 @@
     .sheet-tbl td:last-child { text-align: right; font-family: "JetBrains Mono", monospace; font-size: 12.5px; white-space: nowrap; padding-left: 10px; }
     .sheet-tbl tr.sec td { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; padding-top: 14px; border: 0; text-align: left !important; font-family: inherit !important; }
     details.about .body h3 { color: var(--fg); font-size: 14px; margin-top: 14px; }
+    .values { margin-top: 30px; }
+    .sc-tip { font-size: 13px; min-height: 2.8em; padding: 4px 6px 0; line-height: 1.4; }
+    .sc-tip small { color: var(--muted); }
+    #scatter .grid { stroke: var(--line); stroke-width: 1; }
+    #scatter .zero { stroke: var(--faint); stroke-width: 1; }
+    #scatter text { fill: var(--muted); font-size: 10px; font-family: Inter, sans-serif; }
+    #scatter text.lbl { fill: var(--fg); font-size: 10.5px; font-weight: 500; paint-order: stroke; stroke: var(--surface); stroke-width: 3px; }
+    #scatter .dot { fill: var(--accent); fill-opacity: .75; stroke: var(--surface); stroke-width: 1.5; }
+    #scatter .dot.hl { fill-opacity: 1; stroke: var(--fg); stroke-width: 2; }
+    #scatter .fit { stroke: var(--fg); stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 4 3; }
+    #scatter .hit { fill: transparent; cursor: pointer; }
+    .corrs { list-style: none; margin-top: 12px; display: grid; gap: 6px; }
+    .corrs li { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 12px; align-items: baseline; font-size: 13.5px; padding: 8px 12px; }
+    .corrs li span.k { color: var(--muted); font-size: 11px; display: block; }
+    .corrs li b { font-family: "JetBrains Mono", monospace; font-weight: 500; font-size: 13px; text-align: right; }
+    .corrs li.on { box-shadow: inset 0 0 0 1.5px var(--accent); }
   </style>
 </head>
 <body>
@@ -71,6 +87,7 @@
           <button data-v="gpc">GDP</button>
           <button data-v="ppp">GDP (PPP)</button>
           <button data-v="aic">Consumption</button>
+          <button data-v="hap">Happiness</button>
         </div>
       </div>
       <div>
@@ -98,6 +115,22 @@
     <button class="btn ghost small more" id="moreBtn"></button>
     <p class="nodata" id="nodata"></p>
     <p class="note">Tap a country for all its numbers and ranks. Arrows show how far it moved since the previous view.</p>
+
+    <section class="values">
+      <div class="chart-head"><h2>Values and outcomes</h2></div>
+      <p class="note" style="margin-top:0">Do countries with certain values do better on the metric above? Each dot is a country: across is its value, up is the metric's per-person number (<span id="yName"></span>).</p>
+      <div class="seg full" role="group" id="valSeg" style="margin-top:10px">
+        <button data-v="surv">Self-expression</button>
+        <button data-v="trad">Secular</button>
+        <button data-v="trust">Trust</button>
+      </div>
+      <div class="card" style="padding:10px 8px 6px;margin-top:10px">
+        <svg id="scatter" viewBox="0 0 340 250" role="img" aria-labelledby="scTitle" style="width:100%;height:auto;display:block;touch-action:manipulation"><title id="scTitle">Scatter plot</title></svg>
+        <p class="sc-tip" id="scTip">Tap a dot to see the country.</p>
+      </div>
+      <ul class="corrs" id="corrs"></ul>
+      <p class="note">The correlation <b>r</b> runs from −1 to +1; ±0.3 is a modest link and ±0.6 a strong one. <b>Beyond wealth</b> is the same link after removing what GDP per person (PPP) explains, since richer countries tend to share both the values and the outcomes. Even then, it shows what goes together, not what causes what.</p>
+    </section>
 
     <details class="about card">
       <summary>What the metrics mean</summary>
@@ -131,6 +164,16 @@
           <li><b>The "stolen wealth" penalty is left out.</b> There's no per-country data for it; the published estimates are rough global totals and are contested.</li>
           <li><b>Negative values stay negative</b> in Potency (N × x × |x|), so a country whose carbon damage outweighs its output can't score as if it were rich.</li>
         </ul>
+        <h3>Happiness</h3>
+        <p>Happiness is the average answer to "imagine a ladder from 0 (the worst possible life) to 10 (the best); where do you stand?", from the World Happiness Report. Because it's a bounded 0–10 scale with a roughly bell-shaped spread, the most common or median person sits near the average, so the income version of the penalty wouldn't bite. Instead the penalty subtracts <b>level × spread² ÷ 4</b> (the Kolm–Pollak measure), so a country where many people are much less happy than others loses points. The spread is the standard deviation of answers in Gallup polls from 2010–2018; newer per-country spreads aren't published.</p>
+        <h3>Values</h3>
+        <p>The values come from the World Values Survey's cultural map and its trust question:</p>
+        <ul>
+          <li><b>Self-expression</b> (vs survival): tolerance, personal autonomy, freedom to choose how to live. This is closest to existentialism, liberal individualism and intrinsic motivation.</li>
+          <li><b>Secular</b> (vs traditional): less weight on religion, authority and tradition. This is closest to secular humanism and rationalism; the traditional end is closest to religious and virtue traditions.</li>
+          <li><b>Trust:</b> the share who say most people can be trusted. This is closest to communitarian and Confucian ethics.</li>
+        </ul>
+        <p>These links between values and philosophies are rough. Nobody measures how Stoic or Buddhist a country is.</p>
         <h3>Sources and caveats</h3>
         <p>World Bank API, downloaded December 2026:</p>
         <ul>
@@ -139,6 +182,7 @@
           <li><b>Gini:</b> the latest survey since 2005.</li>
           <li><b>CO₂:</b> 2024.</li>
         </ul>
+        <p>Also: World Happiness Report 2026 (happiness, via Our World in Data); World Database of Happiness, Erasmus University (happiness spread, 2010–2018); World Values Survey and European Values Study cultural map, 2023 release (latest wave per country); World Values Survey trust question, mostly 2017–2022.</p>
         <p>Caveats:</p>
         <ul>
           <li>Some countries' Gini figures (India and Bangladesh, for example) measure consumption rather than income. Consumption is more equal than income, so their penalty is milder.</li>
@@ -154,7 +198,7 @@
   <script>
   (function () {
     var esc = Kit.esc;
-    var COLS = ["id", "name", "pop", "gdp", "gpc", "ppp", "aic", "gini", "giniY", "co2"];
+    var COLS = ["id", "name", "pop", "gdp", "gpc", "ppp", "aic", "gini", "giniY", "co2", "hap", "hsd", "trust", "trad", "surv"];
     var C = window.POTENCY_DATA.map(function (r) { var o = {}; COLS.forEach(function (k, i) { o[k] = r[i]; }); return o; });
 
     // Inverse of the standard normal CDF (Acklam's approximation).
@@ -171,7 +215,7 @@
     // Log-normal spread from a Gini index: G = 2Φ(σ/√2) − 1.
     C.forEach(function (c) { if (c.gini != null) { var s = Math.SQRT2 * invNorm((c.gini / 100 + 1) / 2); c.s2 = s * s; } });
 
-    var BASES = { gpc: "GDP per person", ppp: "GDP per person (PPP)", aic: "consumption per person" };
+    var BASES = { gpc: "GDP per person", ppp: "GDP per person (PPP)", aic: "consumption per person", hap: "average happiness" };
     var PRESETS = [
       { name: "Total GDP", base: "gpc", eps: 0, scc: 0, form: "total" },
       { name: "GDP per person", base: "gpc", eps: 0, scc: 0, form: "per" },
@@ -182,17 +226,24 @@
       { name: "AIC Potency", base: "aic", eps: 0, scc: 0, form: "potency" },
       { name: "Distributed AIC Potency", base: "aic", eps: 1, scc: 0, form: "potency" },
       { name: "Genuine Distributed AIC Potency", base: "aic", eps: 1, scc: 190, form: "potency" },
-      { name: "Typical person's genuine consumption", base: "aic", eps: 1, scc: 190, form: "per" }
+      { name: "Typical person's genuine consumption", base: "aic", eps: 1, scc: 190, form: "per" },
+      { name: "Happiness", base: "hap", eps: 0, scc: 0, form: "per" },
+      { name: "Happiness Potency", base: "hap", eps: 0, scc: 0, form: "potency" },
+      { name: "Distributed Happiness Potency", base: "hap", eps: 1, scc: 0, form: "potency" }
     ];
     var state = { base: "gpc", eps: 0, scc: 0, form: "total" };
     try { var saved = JSON.parse(localStorage.getItem("potency:view") || "null"); if (saved && BASES[saved.base]) state = saved; } catch (e) {}
     var showAll = false, prevRanks = null, prevKey = "", hl = null;
 
     function needs(c) {
+      if (state.base === "hap") return c.hap != null && (state.eps === 0 || c.hsd != null);
       return c[state.base] != null && (state.eps === 0 || c.s2 != null) && (state.scc === 0 || c.co2 != null);
     }
+    // Happiness is a 0-10 scale with a roughly bell-shaped spread, so the log-normal (income) model doesn't fit.
+    // Its inequality penalty is the Kolm-Pollak equivalent for a normal spread: average - eps x spread^2 / 4.
     function xOf(c, st) {
       st = st || state;
+      if (st.base === "hap") return c.hap - st.eps * (c.hsd || 0) * (c.hsd || 0) / 4;
       return (c[st.base] - st.scc * (c.co2 || 0)) * Math.exp(-st.eps * (c.s2 || 0) / 2);
     }
     function valueOf(c, st) {
@@ -221,13 +272,24 @@
       var s = v < 0 ? "−" : "", a = Math.abs(v), e = Math.floor(Math.log10(a)), m = a / Math.pow(10, e);
       return s + m.toFixed(2) + "×10" + String(e).split("").map(function (d) { return SUP[+d]; }).join("");
     }
-    function fmt(v, form) { return form === "potency" ? sci(v) : money(v); }
+    function points(v) {
+      var a = Math.abs(v), s = v < 0 ? "−" : "";
+      if (a >= 1e9) return s + (a / 1e9).toFixed(2) + "B pts";
+      if (a >= 1e6) return s + (a / 1e6).toFixed(1) + "M pts";
+      return s + a.toFixed(2);
+    }
+    function fmt(v, form, base) {
+      base = base || state.base;
+      return form === "potency" ? sci(v) : base === "hap" ? points(v) : money(v);
+    }
 
     function presetName() {
-      var p = PRESETS.find(function (p) { return p.base === state.base && p.eps === state.eps && p.scc === state.scc && p.form === state.form; });
+      var scc = state.base === "hap" ? 0 : state.scc;
+      var p = PRESETS.find(function (p) { return p.base === state.base && p.eps === state.eps && p.scc === scc && p.form === state.form; });
       return p ? p.name : null;
     }
     function epsText(e) {
+      if (state.base === "hap") return e === 0 ? "none (the average)" : e + " (lose " + e + " × spread² ÷ 4)";
       return e === 0 ? "none (the average)" : e === 1 ? "1 (the median person)" : e === 3 ? "3 (the most common income)" : String(e);
     }
 
@@ -239,20 +301,26 @@
       document.getElementById("eps").value = state.eps;
       document.getElementById("scc").value = state.scc;
       document.getElementById("epsLbl").textContent = epsText(state.eps);
-      document.getElementById("sccLbl").textContent = state.scc === 0 ? "off" : "$" + state.scc + (state.scc === 190 ? " (EPA estimate)" : "");
+      var hap = state.base === "hap";
+      document.getElementById("scc").disabled = hap;
+      document.getElementById("sccLbl").textContent = hap ? "not used for happiness" : state.scc === 0 ? "off" : "$" + state.scc + (state.scc === 190 ? " (EPA estimate)" : "");
       var pn = presetName();
       document.querySelectorAll("#presets .chip").forEach(function (b) { b.setAttribute("aria-pressed", b.textContent === pn); });
 
       var x = BASES[state.base];
-      if (state.scc) x = x + " − $" + state.scc + " × CO₂ tonnes";
-      if (state.eps) x = (state.scc ? "(" + x + ")" : x) + " × inequality factor";
+      if (hap) { if (state.eps) x += " − " + state.eps + " × spread² ÷ 4"; }
+      else {
+        if (state.scc) x = x + " − $" + state.scc + " × CO₂ tonnes";
+        if (state.eps) x = (state.scc ? "(" + x + ")" : x) + " × inequality factor";
+      }
       x = "<b>x</b> = " + x;
       var f = state.form === "per" ? "score = x" : state.form === "total" ? "score = N × x" : "score = N × x²";
       document.getElementById("formula").innerHTML = x + "<br>" + f + "  <span style=\"opacity:.7\">(N = population)</span>";
 
       var title = pn || "Custom metric";
       document.getElementById("title").textContent = title;
-      document.getElementById("unit").textContent = state.form === "potency" ? "people × $²" : state.form === "total" ? "US$ per year" : "US$ per person";
+      document.getElementById("unit").textContent = hap ? (state.form === "potency" ? "people × points²" : state.form === "total" ? "people × points" : "points out of 10") :
+        state.form === "potency" ? "people × $²" : state.form === "total" ? "US$ per year" : "US$ per person";
 
       var list = ranking(state);
       var ranks = {}; list.forEach(function (r, i) { ranks[r.c.id] = i + 1; });
@@ -278,6 +346,7 @@
       document.getElementById("nodata").textContent = missing ? missing + " of " + C.length + " countries are left out because data for this metric is missing." : "";
       document.querySelectorAll("#rows .row").forEach(function (b) { b.onclick = function () { detail(b.dataset.id); }; });
       if (prevKey !== key) { prevRanks = ranks; prevKey = key; }
+      renderValues();
     }
 
     function detail(id) {
@@ -293,6 +362,11 @@
         ["Consumption per person (AIC, PPP)", c.aic != null ? money(c.aic) : "no data"],
         ["Gini index", c.gini != null ? c.gini.toFixed(1) + " (" + c.giniY + ")" : "no data"],
         ["CO₂ per person", c.co2 != null ? c.co2.toFixed(1) + " t" : "no data"],
+        ["Happiness (0–10)", c.hap != null ? c.hap.toFixed(2) : "no data"],
+        ["Happiness spread (SD)", c.hsd != null ? c.hsd.toFixed(2) : "no data"],
+        ["Trust most people", c.trust != null ? c.trust.toFixed(0) + "%" : "no data"],
+        ["Secular (vs traditional)", c.trad != null ? c.trad.toFixed(2) : "no data"],
+        ["Self-expression (vs survival)", c.surv != null ? c.surv.toFixed(2) : "no data"],
         ["sec", "Typical person"]
       ];
       if (c.s2 != null) {
@@ -309,6 +383,98 @@
         el.querySelector("#closeBtn").onclick = close;
       });
     }
+
+    // ----- Values and outcomes -----
+    var VALS = { surv: "Self-expression", trad: "Secular", trust: "Trust" };
+    var VAL_AXIS = { surv: ["survival", "self-expression"], trad: ["traditional", "secular"], trust: ["less trust", "more trust (%)"] };
+    var valKey = "surv";
+    function mean(a) { return a.reduce(function (s, v) { return s + v; }, 0) / a.length; }
+    function corr(xs, ys) {
+      var mx = mean(xs), my = mean(ys), sxy = 0, sxx = 0, syy = 0;
+      for (var i = 0; i < xs.length; i++) { var dx = xs[i] - mx, dy = ys[i] - my; sxy += dx * dy; sxx += dx * dx; syy += dy * dy; }
+      return sxy / Math.sqrt(sxx * syy);
+    }
+    function resid(ys, zs) {
+      var mz = mean(zs), my = mean(ys), b = 0, d = 0;
+      for (var i = 0; i < ys.length; i++) { b += (zs[i] - mz) * (ys[i] - my); d += (zs[i] - mz) * (zs[i] - mz); }
+      b /= d; return ys.map(function (y, i) { return y - my - b * (zs[i] - mz); });
+    }
+    function pairs(key) {
+      return C.filter(function (c) { return needs(c) && c[key] != null; }).map(function (c) { return { c: c, x: c[key], y: xOf(c) }; });
+    }
+    function stats(key) {
+      var ps = pairs(key);
+      if (ps.length < 8) return null;
+      var xs = ps.map(function (p) { return p.x; }), ys = ps.map(function (p) { return p.y; });
+      var w = ps.filter(function (p) { return p.c.ppp; });
+      var zs = w.map(function (p) { return Math.log(p.c.ppp); });
+      var pr = w.length >= 8 ? corr(resid(w.map(function (p) { return p.x; }), zs), resid(w.map(function (p) { return p.y; }), zs)) : null;
+      return { n: ps.length, r: corr(xs, ys), pr: pr, ps: ps };
+    }
+    function sign(v) { return (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2); }
+    function nice(lo, hi, n) {
+      var step = Math.pow(10, Math.floor(Math.log10((hi - lo) / n))), err = (hi - lo) / n / step;
+      step *= err >= 7 ? 10 : err >= 3 ? 5 : err >= 1.5 ? 2 : 1;
+      var t = [], v = Math.ceil(lo / step) * step;
+      for (; v <= hi + 1e-9; v += step) t.push(+v.toFixed(10));
+      return t;
+    }
+    var LABEL = { USA: 1, CHN: 1, IND: 1, DNK: 1, BGD: 1, NGA: 1, JPN: 1, BRA: 1 };
+    function renderValues() {
+      document.querySelectorAll("#valSeg button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === valKey); });
+      var perName = state.base === "hap" ? "happiness" : BASES[state.base];
+      if (state.eps) perName += state.base === "hap" ? ", inequality-adjusted" : " for the " + (state.eps === 1 ? "median" : state.eps === 3 ? "most common" : "inequality-adjusted") + " person";
+      if (state.scc && state.base !== "hap") perName += ", minus carbon";
+      document.getElementById("yName").textContent = perName;
+      document.getElementById("corrs").innerHTML = Object.keys(VALS).map(function (k) {
+        var st = stats(k);
+        return '<li class="card' + (k === valKey ? " on" : "") + '"><span>' + VALS[k] + '<span class="k">' + (st ? st.n + " countries" : "too few countries") + '</span></span>' +
+          '<span><span class="k">r</span><b>' + (st ? sign(st.r) : "–") + '</b></span><span><span class="k">beyond wealth</span><b>' + (st && st.pr != null ? sign(st.pr) : "–") + "</b></span></li>";
+      }).join("");
+      var st = stats(valKey), svg = document.getElementById("scatter");
+      var W = 340, H = 250, L = 46, R = 10, T = 10, B = 34;
+      if (!st) { svg.innerHTML = '<text x="170" y="125" text-anchor="middle">Not enough countries with this data</text>'; return; }
+      var xs = st.ps.map(function (p) { return p.x; }), ys = st.ps.map(function (p) { return p.y; });
+      var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min(0, Math.min.apply(null, ys)), y1 = Math.max.apply(null, ys);
+      var px = (x1 - x0) * 0.04; x0 -= px; x1 += px; y1 += (y1 - y0) * 0.04;
+      function sx(v) { return L + (v - x0) / (x1 - x0) * (W - L - R); }
+      function sy(v) { return T + (1 - (v - y0) / (y1 - y0)) * (H - T - B); }
+      var g = "";
+      nice(y0, y1, 4).forEach(function (t) {
+        g += '<line class="' + (t === 0 ? "zero" : "grid") + '" x1="' + L + '" x2="' + (W - R) + '" y1="' + sy(t) + '" y2="' + sy(t) + '"/>' +
+          '<text x="' + (L - 5) + '" y="' + (sy(t) + 3.5) + '" text-anchor="end">' + (state.base === "hap" ? t : t >= 1000 ? "$" + (t / 1000) + "k" : "$" + t) + "</text>";
+      });
+      nice(x0, x1, 5).forEach(function (t) { g += '<text x="' + sx(t) + '" y="' + (H - B + 13) + '" text-anchor="middle">' + t + "</text>"; });
+      var ax = VAL_AXIS[valKey];
+      g += '<text x="' + L + '" y="' + (H - 4) + '">← ' + ax[0] + "</text>" + (ax[1] ? '<text x="' + (W - R) + '" y="' + (H - 4) + '" text-anchor="end">' + ax[1] + " →</text>" : "");
+      // least-squares line
+      var mx = mean(xs), my = mean(ys), b = 0, d = 0;
+      xs.forEach(function (x, i) { b += (x - mx) * (ys[i] - my); d += (x - mx) * (x - mx); }); b /= d;
+      g += '<line class="fit" x1="' + sx(x0) + '" x2="' + sx(x1) + '" y1="' + sy(my + b * (x0 - mx)) + '" y2="' + sy(my + b * (x1 - mx)) + '"/>';
+      var dots = "", hits = "", labels = "";
+      st.ps.forEach(function (p) {
+        var cx = sx(p.x).toFixed(1), cy = sy(p.y).toFixed(1), on = p.c.id === hl;
+        dots += '<circle class="dot' + (on ? " hl" : "") + '" cx="' + cx + '" cy="' + cy + '" r="' + (on ? 5.5 : 4) + '"/>';
+        hits += '<circle class="hit" data-id="' + p.c.id + '" cx="' + cx + '" cy="' + cy + '" r="10"/>';
+        if (LABEL[p.c.id] || on) {
+          var right = +cx < W - 70;
+          labels += '<text class="lbl" x="' + (+cx + (right ? 7 : -7)) + '" y="' + (+cy + 3.5) + '" text-anchor="' + (right ? "start" : "end") + '">' + esc(p.c.name.replace("United States", "US")) + "</text>";
+        }
+      });
+      svg.innerHTML = '<title id="scTitle">' + VALS[valKey] + " against " + esc(perName) + "</title>" + g + dots + labels + hits;
+      svg.querySelectorAll(".hit").forEach(function (h) {
+        h.onclick = function () { hl = h.dataset.id; render(); showTip(); };
+      });
+      showTip();
+    }
+    function showTip() {
+      var c = hl && C.find(function (c) { return c.id === hl; }), tip = document.getElementById("scTip");
+      if (!c || c[valKey] == null || !needs(c)) { tip.innerHTML = "Tap a dot to see the country."; return; }
+      tip.innerHTML = "<b>" + esc(c.name) + "</b>: " + VALS[valKey].toLowerCase() + " " + (valKey === "trust" ? c.trust.toFixed(0) + "%" : c[valKey].toFixed(2)) +
+        ", " + (state.base === "hap" ? xOf(c).toFixed(2) + " points" : money(xOf(c))) + ' <small>· <a href="#" id="tipMore">all its numbers</a></small>';
+      document.getElementById("tipMore").onclick = function (e) { e.preventDefault(); detail(c.id); };
+    }
+    document.querySelectorAll("#valSeg button").forEach(function (b) { b.onclick = function () { valKey = b.dataset.v; renderValues(); }; });
 
     document.getElementById("presets").innerHTML = PRESETS.map(function (p, i) { return '<button class="chip" data-i="' + i + '">' + esc(p.name) + "</button>"; }).join("");
     document.querySelectorAll("#presets .chip").forEach(function (b) {
