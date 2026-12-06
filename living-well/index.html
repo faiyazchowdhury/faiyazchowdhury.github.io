@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Living Well</title>
+  <meta name="description" content="A short guide to living well, and the daily practices you choose from it." />
+  <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Living Well" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/base.css" />
+  <style>
+    .part { margin-top: 26px; }
+    .part:first-child { margin-top: 10px; }
+    .kicker { font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+    .part h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 30px; line-height: 1.1; margin-top: 2px; }
+    .part .lead { font-family: "Instrument Serif", Georgia, serif; font-style: italic; font-size: 19px; line-height: 1.35; color: var(--muted); margin: 8px 0 12px; }
+    .tenets { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+    .tenet { padding: 14px; display: flex; gap: 12px; align-items: flex-start; }
+    .tenet .txt { flex: 1; min-width: 0; }
+    .tenet .t { font-weight: 600; font-size: 16px; line-height: 1.3; }
+    .tenet .d { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin-top: 4px; }
+    .tenet .d ul { padding-left: 18px; margin-top: 6px; }
+    .tenet .d li + li { margin-top: 3px; }
+    .pin { flex: none; width: 40px; height: 40px; margin: -8px -8px 0 0; border: 0; background: none; font-size: 20px; color: var(--faint); border-radius: 10px; }
+    .pin[aria-pressed="true"] { color: var(--warn); }
+    .golden { margin-top: 26px; padding: 18px; text-align: center; }
+    .golden p { font-family: "Instrument Serif", Georgia, serif; font-size: 21px; line-height: 1.35; margin-top: 6px; }
+    .src { font-size: 12.5px; color: var(--muted); margin-top: 10px; }
+
+    .today { list-style: none; display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+    .item { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
+    .item input { width: 24px; height: 24px; accent-color: var(--good); flex: none; }
+    .item label { flex: 1; min-width: 0; padding: 6px 0; font-size: 15.5px; font-weight: 500; }
+    .item label small { display: block; color: var(--muted); font-weight: 400; font-size: 12.5px; margin-top: 1px; }
+    .item.checked label { color: var(--muted); }
+    .dots { display: flex; gap: 3px; flex: none; }
+    .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+    .dots i.on { background: var(--good); }
+    .score { display: flex; align-items: baseline; gap: 10px; margin-top: 4px; }
+    .score b { font-family: "JetBrains Mono", monospace; font-size: 28px; font-weight: 500; }
+    .empty { color: var(--muted); font-size: 14.5px; line-height: 1.5; padding: 16px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="../">← Apps</a>
+    <header class="app-head">
+      <h1>Living Well<em>.</em></h1>
+      <p class="sub" id="summary"></p>
+    </header>
+  </main>
+
+  <div class="sticky">
+    <div class="seg" role="group" aria-label="Show" id="tabs">
+      <button data-v="today">Today</button>
+      <button data-v="guide">Guide</button>
+      <button data-v="zen">Zen habits</button>
+    </div>
+  </div>
+
+  <main>
+    <div id="view"></div>
+
+    <details class="about card">
+      <summary>How it works</summary>
+      <div class="body">
+        <p><b>Guide</b> and <b>Zen habits</b> are short readings: four "books" on body, mind, relationships and purpose, and six habits of calm people.</p>
+        <p>Tap the <b>☆</b> on any line to add it to <b>Today</b>, your daily checklist. Tick what you practised; the dots show the last 7 days. Tap ★ again to take it off.</p>
+        <p>The text comes from two answers by Gemini, saved in your Google Doc.</p>
+        <p>Your data stays in this browser. <b>Export data</b> saves a ZIP with spreadsheet-ready CSV files, a readable summary (README.md) and a full backup. <b>Download backup</b> saves just the backup, which <b>Restore</b> can load again.</p>
+        <div class="backup">
+          <button class="btn small primary" id="exportBtn">Export data</button>
+          <button class="btn small" id="backupBtn">Download backup</button>
+          <button class="btn small" id="restoreBtn">Restore</button>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script src="../shared/store.js"></script>
+  <script>
+  (function () {
+    var esc = Kit.esc;
+    // Each practice: [id, title, text]. Text may hold a list as lines starting with "- ".
+    var GUIDE = [
+      { id: "vessel", kicker: "Book I", title: "The Vessel", sub: "Your body",
+        lead: "Your mind and your body are not separate. To neglect the body is to punish the mind.",
+        items: [
+          ["rest", "Protect your rest.", "Sleep is not a luxury, a weakness, or a reward for hard work; it is the foundation of your sanity and health. Guard your sleep as you would your life, for it is the mechanism that repairs both."],
+          ["move", "Move every day.", "The human body was built for motion. When it remains still for too long, it decays. You do not need to train like a gladiator, but you must walk, lift, stretch, and elevate your heart rate."],
+          ["eat", "Eat what grows.", "Consume food that was recently alive. Favor plants. Eat until you are satisfied, not until you are full."],
+          ["sun", "Seek the sun and fresh air.", "You are an organism of the earth. Confining yourself indoors dulls the senses and the spirit. Step outside daily."]
+        ] },
+      { id: "mind", kicker: "Book II", title: "The Mind", sub: "Your inner world",
+        lead: "You will spend your entire life inside your own head. Make it a good place to live.",
+        items: [
+          ["thoughts", "You are not your thoughts.", "Thoughts are weather; you are the sky. You will experience dark, angry, and fearful thoughts. You do not have to believe them, and you do not have to act on them. Watch them pass."],
+          ["accept", "Accept what is.", "Pain is inevitable; suffering is a choice. Suffering occurs when you demand that reality be different than it is. Do not suffer twice by fighting what has already happened. Accept the present moment, then decide how to act."],
+          ["action", "Action precedes motivation.", "Do not wait to feel motivated before doing what is difficult. Do the deed, and the feeling will follow."],
+          ["attention", "Guard your attention.", "Where you place your attention is where you place your life. If you surrender your focus to outrage, gossip, and trivial distractions, your life will become outrageous, toxic, and trivial."]
+        ] },
+      { id: "bond", kicker: "Book III", title: "The Bond", sub: "Your relationships",
+        lead: "A solitary human is a fragile thing. We survived our harsh beginnings only by banding together. Your well-being is permanently tethered to the well-being of others.",
+        items: [
+          ["ignorance", "Assume ignorance over malice.", "When someone wrongs you, they are rarely plotting your downfall. Most people are simply distracted, hurting, or clumsy. Forgive them for your own sake, not theirs."],
+          ["listen", "Listen to understand, not to reply.", "The greatest gift you can give another human being is your undivided presence."],
+          ["boundaries", "Set boundaries with kindness.", "You cannot pour from an empty cup. It is wise to say “no” to demands that exhaust you. Generosity without boundaries becomes resentment."],
+          ["tribe", "Cultivate your tribe.", "Do not leave your friendships to chance. Reach out. Gather people together. A life rich in deep, trusting relationships is the single greatest predictor of happiness."]
+        ] },
+      { id: "path", kicker: "Book IV", title: "The Path", sub: "Your time and purpose",
+        lead: "There is no inherent meaning written in the stars. You are the author of your own meaning.",
+        items: [
+          ["mortality", "Embrace your mortality.", "You have a finite number of days. Do not live as though you have forever. Let the reality of death clarify what actually matters today."],
+          ["curiosity", "Replace judgment with curiosity.", "When you encounter a strange idea, a difficult person, or a personal failure, do not rush to condemn. Ask why. Curiosity dissolves anger and breeds wisdom."],
+          ["growth", "Pursue growth over comfort.", "A life devoid of challenge is a life devoid of meaning. Lift heavier weights, read harder books, have difficult conversations, and learn new skills. You are built to adapt."],
+          ["campsite", "Leave the campsite better than you found it.", "You inherited roads you did not pave, medicines you did not invent, and freedoms you did not fight for. Pay the debt forward. Be useful to others."]
+        ] }
+    ];
+    var ZEN = { id: "zen", kicker: "Habits", title: "Habits of Zen People", sub: "",
+      lead: "Calm people aren’t free of stress or emotion. They have a baseline of calm that helps them return to center quickly, built from consistent, intentional habits.",
+      items: [
+        ["single", "Single-tasking", "Do one thing at a time. If you are eating, just eat, without scrolling on your phone. If you are listening, fully listen. This removes the background anxiety of a fractured attention span."],
+        ["radical", "Radical acceptance", "Much daily stress comes from fighting reality: traffic, the weather, wishing someone would act differently. Put your energy into what you can control (your own actions and reactions) and practise letting go of what you can’t."],
+        ["white", "Build white space into the day", "Don’t pack your schedule back-to-back. Leave gaps between meetings, appointments and tasks, so you move from one thing to the next without feeling rushed or behind."],
+        ["consume", "Mindful consumption", "Be selective about what goes into your body and mind:\n- Information: limit doomscrolling and obsessive news.\n- Food: eat thoughtfully and notice how food makes you feel.\n- Environment: keep your space fairly uncluttered; a messy room can lead to a messy mind."],
+        ["pause", "Pause before reacting", "Faced with criticism, bad news or frustration, take a breath before answering. That pause opens a gap between what happened and what you do about it, so you act with intention rather than pure emotion."],
+        ["anchors", "Daily anchors", "Keep small, non-negotiable rituals that anchor your day, such as:\n- A quiet cup of coffee in the morning without a screen.\n- A 15-minute walk outside without headphones.\n- Five minutes of stretching before bed.\nThey signal to your nervous system that everything is okay and safe."]
+      ],
+      takeaway: "Being “zen” is less about permanent bliss and more about practising presence. It is a muscle that gets stronger the more you choose to focus on the current moment." };
+    var PARTS = GUIDE.concat([ZEN]);
+    var BY_ID = {};
+    PARTS.forEach(function (p) { p.items.forEach(function (it) { BY_ID[it[0]] = { title: it[1].replace(/\.$/, ""), part: p.title }; }); });
+
+    var store = new Kit.Store("living-well:v1", null);
+    var data = store.load() || { view: "today", pins: ["rest", "move", "eat", "sun", "single", "pause"], log: {} };
+    function save() { store.save(data); }
+
+    function dayKey(offset) {
+      var d = new Date(); d.setDate(d.getDate() - (offset || 0));
+      var p = function (n) { return (n < 10 ? "0" : "") + n; };
+      return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+    }
+    function doneOn(id, key) { return (data.log[key] || []).indexOf(id) >= 0; }
+    function toggleDone(id) {
+      var k = dayKey(), a = data.log[k] || (data.log[k] = []), i = a.indexOf(id);
+      if (i >= 0) a.splice(i, 1); else a.push(id);
+      if (!a.length) delete data.log[k];
+      save(); render();
+    }
+    function togglePin(id) {
+      var i = data.pins.indexOf(id);
+      if (i >= 0) { data.pins.splice(i, 1); Kit.toast("Removed from Today", "Undo", function () { data.pins.splice(i, 0, id); save(); render(); }); }
+      else { data.pins.push(id); Kit.toast("Added to Today"); }
+      save(); render();
+    }
+
+    function textHtml(s) {
+      var lines = s.split("\n"), out = "", list = [];
+      function flush() { if (list.length) { out += "<ul>" + list.map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>"; list = []; } }
+      lines.forEach(function (l) { if (/^- /.test(l)) list.push(l.slice(2)); else { flush(); out += (out ? "<p style=\"margin-top:6px\">" : "<p>") + esc(l) + "</p>"; } });
+      flush(); return out;
+    }
+    function partHtml(p) {
+      return '<section class="part"><div class="kicker">' + esc(p.kicker) + (p.sub ? " · " + esc(p.sub) : "") + '</div><h2>' + esc(p.title) + '</h2>' +
+        '<p class="lead">' + esc(p.lead) + '</p><ul class="tenets">' + p.items.map(function (it) {
+          var on = data.pins.indexOf(it[0]) >= 0;
+          return '<li class="card tenet"><div class="txt"><div class="t">' + esc(it[1]) + '</div><div class="d">' + textHtml(it[2]) + '</div></div>' +
+            '<button class="pin" data-pin="' + it[0] + '" aria-pressed="' + on + '" aria-label="' + (on ? "Remove from Today" : "Add to Today") + '">' + (on ? "★" : "☆") + '</button></li>';
+        }).join("") + '</ul></section>';
+    }
+
+    function render() {
+      document.querySelectorAll("#tabs button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.v === data.view); });
+      var v = document.getElementById("view"), today = dayKey();
+      var doneToday = data.pins.filter(function (id) { return doneOn(id, today); }).length;
+      document.getElementById("summary").textContent = data.pins.length ? doneToday + " of " + data.pins.length + " practices done today" : "A short guide to living well";
+      if (data.view === "guide") {
+        v.innerHTML = GUIDE.map(partHtml).join("") +
+          '<div class="card golden"><div class="kicker">The golden rule</div><p>Be kind to yourself, for you are a fallible creature doing your best. Be kind to others, for they are exactly the same.</p></div>' +
+          '<p class="src">From “A Universal Guide to Living Well”, written by Gemini.</p>';
+      } else if (data.view === "zen") {
+        v.innerHTML = partHtml(ZEN) + '<div class="card golden"><div class="kicker">The takeaway</div><p>' + esc(ZEN.takeaway) + '</p></div>' +
+          '<p class="src">From “Habits of Zen People”, written by Gemini.</p>';
+      } else {
+        var pins = data.pins.filter(function (id) { return BY_ID[id]; });
+        if (!pins.length) { v.innerHTML = '<div class="card empty">Nothing on today’s list. Open <b>Guide</b> or <b>Zen habits</b> and tap ☆ on the practices you want to keep.</div>'; }
+        else {
+          v.innerHTML = '<div class="score"><b>' + doneToday + "/" + pins.length + '</b><span class="sub" style="color:var(--muted)">today</span></div><ul class="today">' + pins.map(function (id) {
+            var on = doneOn(id, today), dots = "";
+            for (var i = 6; i >= 0; i--) dots += '<i class="' + (doneOn(id, dayKey(i)) ? "on" : "") + '"></i>';
+            return '<li class="card item' + (on ? " checked" : "") + '"><input type="checkbox" id="c-' + id + '" data-done="' + id + '"' + (on ? " checked" : "") + '>' +
+              '<label for="c-' + id + '">' + esc(BY_ID[id].title) + '<small>' + esc(BY_ID[id].part) + '</small></label><span class="dots" aria-label="Last 7 days">' + dots + '</span></li>';
+          }).join("") + '</ul><p class="src">Dots show the last 7 days, today on the right. Add or remove practices with ☆ in Guide and Zen habits.</p>';
+        }
+      }
+      v.querySelectorAll("[data-pin]").forEach(function (b) { b.onclick = function () { togglePin(b.dataset.pin); }; });
+      v.querySelectorAll("[data-done]").forEach(function (c) { c.onchange = function () { toggleDone(c.dataset.done); }; });
+    }
+
+    document.querySelectorAll("#tabs button").forEach(function (b) {
+      b.onclick = function () { data.view = b.dataset.v; save(); render(); window.scrollTo(0, 0); };
+    });
+    document.getElementById("backupBtn").onclick = function () { store.backup(data, "living-well"); };
+    document.getElementById("exportBtn").onclick = function () {
+      var days = Object.keys(data.log).sort(), log = [["date", "practice", "section"]], prac = [["practice", "section", "on today list", "days done"]];
+      days.forEach(function (d) { data.log[d].forEach(function (id) { if (BY_ID[id]) log.push([d, BY_ID[id].title, BY_ID[id].part]); }); });
+      Object.keys(BY_ID).forEach(function (id) {
+        var n = days.filter(function (d) { return data.log[d].indexOf(id) >= 0; }).length;
+        prac.push([BY_ID[id].title, BY_ID[id].part, data.pins.indexOf(id) >= 0 ? "yes" : "no", n]);
+      });
+      var md = "# Living Well export\n\nExported " + Kit.stamp(Date.now()) + ".\n\n## On my Today list\n\n" +
+        (data.pins.map(function (id) { return BY_ID[id] ? "- " + BY_ID[id].title : ""; }).filter(Boolean).join("\n") || "(none)") +
+        "\n\n## Files\n\n- `log.csv`: one row per practice ticked off, by date.\n- `practices.csv`: every practice, whether it's on the Today list, and how many days it was done.\n- `living-well-backup.json`: the full data, for Restore.\n";
+      Kit.exportData("living-well", [{ name: "log.csv", rows: log }, { name: "practices.csv", rows: prac }], md, data);
+    };
+    document.getElementById("restoreBtn").onclick = function () {
+      store.restore(function (d) {
+        if (!d || !Array.isArray(d.pins) || typeof d.log !== "object") { alert("That isn't a Living Well backup."); return; }
+        data = d; save(); render(); Kit.toast("Restored");
+      });
+    };
+    render();
+  })();
+  </script>
+</body>
+</html>

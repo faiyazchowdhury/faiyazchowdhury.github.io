@@ -40,6 +40,14 @@ window.APPS = [
     section: "Lifestyle",
   },
   {
+    slug: "living-well",
+    name: "Living Well",
+    blurb: "A short guide to living well, and the daily practices you pick from it",
+    glyph: "☀",
+    hue: 40,
+    section: "Lifestyle",
+  },
+  {
     slug: "vault",
     name: "Vault",
     blurb: "Password-encrypted diary and people ratings, on this phone only",
