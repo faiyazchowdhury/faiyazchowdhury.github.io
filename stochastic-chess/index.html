@@ -559,7 +559,8 @@
       if (mode() === "ai" && game.st.turn !== "w") return;
       if (net && (game.st.turn !== net.color || net.pending)) return;
       if (net && net.status === "invited") { Kit.toast("Tap Join game first"); return; }
-      if (net && net.status !== "on") { Kit.toast(net.guest ? "Waiting for your friend to reconnect" : "Invite a friend first"); return; }
+      // White may open the game while waiting for the friend to arrive.
+      if (net && net.status !== "on" && (net.guest || net.role === "guest")) { Kit.toast("Waiting for your friend to reconnect"); return; }
       var sq = +b.dataset.sq, x = game.st.board[sq];
       var hits = selMoves.filter(function (m) { return m.to === sq; });
       if (hits.length) {
@@ -623,7 +624,7 @@
     document.getElementById("armies").onclick = function (e) {
       var bt = e.target.closest("button"); if (!bt || busy) return;
       if (net && bt.dataset.c !== net.color) { Kit.toast("Your friend picks that one"); return; }
-      if (net && game.log.length) { Kit.toast("Armies are locked once the game starts"); return; }
+      if (net && hasMoved(net.color)) { Kit.toast("Your army is locked once you've moved"); return; }
       pickArmy(bt.dataset.c);
     };
     function pickArmy(c) {
@@ -700,7 +701,7 @@
     function fromGuest(m) {
       var theirs = opp(net.color), st = game.st;
       if (m.t === "left") friendLeft();
-      else if (m.t === "army" && !game.log.length) { net.nations[theirs] = knownArmy(m.id); share(); save(); render(); }
+      else if (m.t === "army" && !hasMoved(theirs)) { net.nations[theirs] = knownArmy(m.id); share(); save(); render(); }
       else if (m.t === "resign") resign(theirs);
       else if (m.t === "rematch") rematch();
       else if (m.t === "move") {
@@ -720,8 +721,9 @@
       net.color = opp(net.color); net.nations = { w: net.nations.b, b: net.nations.w };
       game = freshGame(); sel = -1; selMoves = []; share(); save(); render(); syncView(true);
     }
+    function hasMoved(c) { return game.log.some(function (e) { return e.c === c; }); }
     function setArmy(id) {
-      if (game.log.length) return;
+      if (hasMoved(net.color)) return;
       if (net.role === "guest") { net.wish = id; net.nations[net.color] = id; render(); if (net.link) net.link.send({ t: "army", id: id }); return; }
       net.nations[net.color] = id; share(); save(); render();
     }
@@ -755,7 +757,7 @@
       sel = -1; selMoves = []; save(); render(); syncView(true);
     }
     function leave(ask) {
-      var live = net.status !== "left" && net.status !== "taken" && game.log.length && !game.st.over;
+      var live = net.guest && net.status !== "left" && net.status !== "taken" && game.log.length && !game.st.over;
       if (ask && live && !confirm("Leave this online game? It will end for both of you.")) return false;
       if (net.status !== "left" && net.status !== "taken") { if (net.link) { net.link.send({ t: "left" }); net.link.close(); } }
       dropJoin(); net = null; game = localGame; localGame = null; netStore.save(null);
@@ -763,18 +765,18 @@
       return true;
     }
     function renderInvite() {
-      var el = document.getElementById("invite"), st = net && net.status, h = "";
+      var el = document.getElementById("invite"), st = net && net.status, why = net && net.link && net.link.why, h = "";
       if (net && st !== "on") {
         if (st === "invited") h = '<b>You\'re invited to a game</b><p>Your friend plays white. Pick your army below if you like, then join.</p><div class="row"><button class="btn primary" id="invJoin">Join game</button><button class="btn" id="invNo">No thanks</button></div>';
         else if (st === "left") h = "<b>Your friend left</b><p>The game is over. Tap Leave game to go back.</p>";
         else if (st === "taken") h = "<b>This game already has two players</b><p>Ask your friend for a new invite link.</p>";
         else if (net.guest && game.log.length) h = "<b>Reconnecting…</b><p>Your friend may have switched apps. The game picks up where it was when you're both back.</p>";
-        else if (net.role === "guest") h = "<b>Joining your friend's game…</b><p>Ask them to have the game open on their phone.</p>";
+        else if (net.role === "guest") h = "<b>Joining your friend's game…</b>" + (why === "away" ? "<p>Their game isn't open right now. Ask them to open Chess on their phone, or to send a new link.</p>" : why === "asleep" ? "<p>Their phone isn't answering. Ask them to keep Chess open on their screen.</p>" : why === "blocked" ? "" : "<p>This can take a few seconds.</p>");
         else if (net.guest) h = "<b>Waiting for your friend to come back…</b>";
-        else h = "<b>Invite a friend</b><p>Send them this link, then come back here. The game starts when they open it.</p>" +
+        else h = "<b>Invite a friend</b><p>Send them this link, then come back and keep this open. You can make your first move while you wait.</p>" +
           '<div class="link">' + Kit.esc(inviteLink()) + '</div><div class="row"><button class="btn primary" id="invShare">Send invite</button><button class="btn" id="invCopy">Copy link</button></div>' +
-          (st === "connecting" ? "<p>Getting the link ready…</p>" : "<p>Waiting for them to open it…</p>");
-        if (st === "failed") h += "<p>Still trying. First check that your friend has the game open on their screen. Some work, school or mobile networks block the connection too, so try Wi-Fi on one of the phones.</p>";
+          (st === "connecting" ? "<p>Getting the link ready…</p>" : why === "joining" ? "<p>Your friend is joining…</p>" : why === "blocked" ? "" : "<p>Waiting for them to join…</p>");
+        if (why === "blocked" && !/^(left|taken|invited)$/.test(st)) h += "<p>Your phones found each other, but one of the networks is blocking the direct connection. Try switching one phone between Wi-Fi and mobile data. Still trying…</p>";
       }
       el.hidden = !h;
       if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }

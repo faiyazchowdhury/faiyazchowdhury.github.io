@@ -5,6 +5,8 @@
 // sides keep retrying until close() is called.
 //
 //   new ChessLink({ role: "host" | "guest", code, token, onStatus(s), onMessage(msg), onReady() })
+//   link.why explains a wait: "away" (the host's game isn't open), "asleep" (open, but not answering),
+//   "joining" (found each other), "blocked" (found each other, but a network stops the direct connection)
 //   status: "connecting" (reaching the server), "waiting" (for the other phone), "on", "taken", "failed"
 (function () {
   var PREFIX = "stochess-", loading;
@@ -36,6 +38,7 @@
     this.start();
   }
   ChessLink.prototype.set = function (s) { if (s !== this.status) { this.status = s; this.o.onStatus(s); } };
+  ChessLink.prototype.because = function (w) { if (w !== this.why) { this.why = w; this.o.onStatus(this.status); } };
   ChessLink.prototype.raw = function (m) { try { if (this.conn && this.conn.open) this.conn.send(m); } catch (e) {} };
   ChessLink.prototype.send = function (m) { this.raw(m); };
   ChessLink.prototype.drop = function () {
@@ -78,11 +81,18 @@
         setTimeout(function () {
           if (!live() || self.conn) return;
           self.tries++;
+          self.because(c.peerConnection && c.peerConnection.remoteDescription ? "blocked" : "asleep");
           if (self.tries >= 3) self.set("failed");
           self.retry(1500);
         }, 12000);
       });
-      if (host) p.on("connection", function (c) { if (live()) self.wire(c, live); else c.close(); });
+      if (host) p.on("connection", function (c) { 
+        if (!live()) { c.close(); return; }
+        self.wire(c, live);
+        if (self.conn) return;
+        if (self.why !== "blocked") self.because("joining");
+        setTimeout(function () { if (live() && !self.conn && !c.open) self.because("blocked"); }, 12000);
+      });
       p.on("disconnected", function () {
         // Lost the introduction server. A running game doesn't need it, but the host must stay findable.
         if (!live() || p.destroyed) return;
@@ -92,7 +102,7 @@
         if (!live()) return;
         if (e.type === "browser-incompatible") { self.set("failed"); return; }
         if (e.type === "webrtc" || (self.conn && self.conn.open)) return;
-        if (e.type === "peer-unavailable") { self.set("waiting"); self.retry(3000); return; }
+        if (e.type === "peer-unavailable") { self.set("waiting"); self.because("away"); self.retry(3000); return; }
         if (e.type !== "unavailable-id") self.set("connecting"); // else: our own previous connection is still timing out
         self.retry(4000);
       });
@@ -103,7 +113,7 @@
     function sit() { // this connection is now the game's connection
       var old = self.conn; self.conn = c; seated = true; self.last = Date.now(); self.tries = 0;
       if (old && old !== c) try { old.close(); } catch (e) {}
-      self.set("on"); self.o.onReady();
+      self.why = ""; self.set("on"); self.o.onReady();
     }
     c.on("open", function () { if (live() && !host) c.send({ t: "hello", token: self.o.token }); });
     c.on("data", function (m) {
