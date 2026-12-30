@@ -206,6 +206,10 @@
         return h;
       }
 
+      var ua = navigator.userAgent;
+      var phone = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "ios" // iPadOS says Macintosh
+        : /Android/.test(ua) ? "android" : "";
+
       var root = document.getElementById("sections");
       var apps = window.APPS || [];
 
@@ -238,7 +242,7 @@
         var li = document.createElement("li");
         var a = document.createElement("a");
         a.className = "app";
-        a.href = app.href || app.slug + "/" + (location.protocol === "file:" ? "index.html" : "");
+        a.href = (phone && app[phone]) || app.href || app.slug + "/" + (location.protocol === "file:" ? "index.html" : "");
         a.style.setProperty("--i", i);
         if (app.blurb) a.title = app.blurb;
         a.setAttribute("aria-label", app.name + (app.blurb ? " — " + app.blurb : ""));

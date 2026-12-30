@@ -12,6 +12,7 @@
 //   glyph  (optional) 1–2 characters or an emoji for the glyph tile (default: first letter of name)
 //   hue    (optional) 0–360, tints the glyph tile (default: derived from slug)
 //   href   (optional) override the link entirely (e.g. an external URL)
+//   ios, android (optional) used instead of href on that kind of phone (e.g. its app store page)
 //   section (optional) heading the tile is grouped under; sections appear in the order first used
 
 window.APPS = [
@@ -56,36 +57,39 @@ window.APPS = [
     section: "Learning",
   },
   {
-    slug: "history",
-    name: "History",
-    blurb: "The world's territories on a globe, through time",
-    glyph: "◍",
-    hue: 210,
-    section: "Learning",
-  },
-  {
-    slug: "potency",
-    name: "Potency",
-    blurb: "Rank countries by GDP, consumption, inequality and carbon",
-    glyph: "◎",
-    hue: 175,
-    section: "Learning",
-  },
-  {
-    slug: "philosophy",
-    name: "Philosophy",
-    blurb: "Philosophies and ideas, measured on one scale of good",
-    glyph: "✧",
-    hue: 50,
-    section: "Learning",
-  },
-  {
     slug: "stochastic-chess",
     name: "Chess",
     blurb: "Stochastic chess: pick an army that may disobey, and play a friend online",
     glyph: "♞",
     hue: 20,
     section: "Learning",
+  },
+  {
+    slug: "projects",
+    name: "Tracker",
+    blurb: "What I'm building: status, next step and progress for each project",
+    glyph: "▤",
+    hue: 270,
+    section: "Projects",
+  },
+  {
+    slug: "yaksok",
+    name: "Yaksok",
+    blurb: "Plans hangouts with the friends you care about",
+    icon: "projects/yaksok.png",
+    href: "https://yaksok.app/",
+    ios: "https://apps.apple.com/us/app/yaksok/id6846154413",
+    android: "https://yaksok.app/beta",
+    section: "Projects",
+  },
+  {
+    slug: "musescore",
+    name: "MuseScore",
+    blurb: "My note-colouring work on the MuseScore notation app",
+    glyph: "♬",
+    hue: 225,
+    href: "https://github.com/musescore/MuseScore/pull/32994",
+    section: "Projects",
   },
   {
     slug: "repertoire",
@@ -125,5 +129,29 @@ window.APPS = [
     glyph: "♫",
     hue: 45,
     section: "Music",
+  },
+  {
+    slug: "history",
+    name: "History",
+    blurb: "The world's territories on a globe, through time",
+    glyph: "◍",
+    hue: 210,
+    section: "Miscellaneous",
+  },
+  {
+    slug: "potency",
+    name: "Potency",
+    blurb: "Rank countries by GDP, consumption, inequality and carbon",
+    glyph: "◎",
+    hue: 175,
+    section: "Miscellaneous",
+  },
+  {
+    slug: "philosophy",
+    name: "Philosophy",
+    blurb: "Philosophies and ideas, measured on one scale of good",
+    glyph: "✧",
+    hue: 50,
+    section: "Miscellaneous",
   },
 ];
