@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Stochastic Chess</title>
-  <meta name="description" content="Chess where pieces may disobey, especially when sent to unprotected or threatened squares." />
+  <meta name="description" content="Chess where pieces may disobey, with historical armies that each have their own loyal and rebellious pieces." />
   <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -57,6 +57,24 @@
     @keyframes shake { 0%,100% { transform: none; } 20% { transform: translateX(-4px) rotate(-6deg); } 40% { transform: translateX(4px) rotate(6deg); } 60% { transform: translateX(-3px); } 80% { transform: translateX(3px); } }
     .dot { position: absolute; width: 30%; height: 30%; border-radius: 50%; z-index: 1; pointer-events: none; opacity: .9; }
     .ring { position: absolute; inset: 6%; border-radius: 50%; border: 4px solid; z-index: 1; pointer-events: none; opacity: .9; }
+    .pct { position: absolute; z-index: 2; pointer-events: none; padding: 2px 4px; border-radius: 7px; font: 600 10.5px/1 Inter, sans-serif; color: #14110a; }
+    .pct.low { bottom: 2px; }
+    .armies { display: grid; grid-template-columns: 1fr auto 1fr; gap: 8px; align-items: center; margin-bottom: 14px; max-width: 520px; }
+    .armies button, .nat { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; min-height: 56px; text-align: left; padding: 8px 12px; border: 0; border-radius: 14px; background: var(--surface); color: var(--fg); box-shadow: inset 0 0 0 1px var(--line); font: inherit; cursor: pointer; }
+    .armies .ic, .nat .ic { font-size: 24px; line-height: 1; flex: none; }
+    .armies small, .nat small { display: block; color: var(--muted); font-size: 12px; line-height: 1.35; }
+    .armies b, .nat b { display: block; font-weight: 600; font-size: 15px; line-height: 1.25; }
+    .armies .vs { color: var(--muted); font-size: 13px; }
+    .nat { margin-top: 8px; }
+    .nat[aria-current="true"] { box-shadow: inset 0 0 0 2px var(--accent); }
+    .odds-t { width: 100%; border-collapse: collapse; margin: 12px 0 4px; font-size: 14px; }
+    .odds-t th { font-weight: 500; font-size: 11.5px; color: var(--muted); text-align: right; padding: 4px 0; }
+    .odds-t td { padding: 6px 0; text-align: right; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+    .odds-t th:first-child, .odds-t td:first-child { text-align: left; }
+    .odds-t .up { color: var(--danger); font-weight: 600; } .odds-t .dn { color: var(--safe); font-weight: 600; }
+    .why { font-size: 14px; line-height: 1.5; margin: 12px 0 0; }
+    .why b { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    .srcs { font-size: 12.5px; color: var(--muted); margin-top: 14px; } .srcs a { color: inherit; }
     .coord { position: absolute; font-size: 9.5px; font-weight: 600; opacity: .7; pointer-events: none; font-family: "JetBrains Mono", monospace; }
     .coord.f { right: 3px; bottom: 1px; }
     .coord.r { left: 3px; top: 2px; }
@@ -101,6 +119,8 @@
       <p class="sub" id="modeLine"></p>
     </header>
 
+    <div class="armies" id="armies" aria-label="Armies"></div>
+
     <div class="status"><span class="turn-dot w" id="turnDot"></span><div><div class="txt" id="statusTxt"></div><div class="sub" id="statusSub"></div></div></div>
     <div class="captured" id="capTop" aria-label="Captured by black"></div>
     <div class="board-wrap">
@@ -129,13 +149,15 @@
           <li><b style="color:var(--danger)">Threatened</b>: an enemy attacks the square and nothing of yours guards it. Most likely to disobey.</li>
         </ul>
         <p>A piece that disobeys gets scared. It moves to one of its own <b>safer</b> squares instead, if it has one. Otherwise it freezes and your turn is lost. While your king is in check, a piece with no safer square always obeys, so you're never left in check.</p>
-        <p>Tap a piece to see its moves. Each square is tinted by its risk, and the legend shows the odds. Change the odds in <b>Settings</b>.</p>
+        <p>Tap a piece to see its moves. Each square is tinted by its risk and shows the chance of a refusal. Change the base odds in <b>Settings</b>.</p>
+        <p><b>Armies.</b> Tap either army above the board to give that side a historical one. Each piece type then has its own odds, and some armies treat certain orders differently: Mongols don't mind falling back, French knights hate it. Every army describes one period, not a modern country or its people. The numbers are a game designer's reading of the history, and the sources are listed with each army.</p>
         <p>The game is saved in this browser, so you can come back to it later.</p>
       </div>
     </details>
   </main>
 
   <script src="../shared/store.js"></script>
+  <script src="nations.js"></script>
   <script>
   (function () {
     // ---------- Board basics ----------
@@ -278,6 +300,23 @@
       if (attacked(n.board, m.to, me)) return 0;
       return attacked(n.board, m.to, opp(me)) ? 2 : 1;
     }
+    // Chance (0..1) that the piece refuses this order: base odds for the square, times the army's own habits.
+    var NONE = { id: "", name: "No army", era: "Standard odds", adj: "", icon: "♟️", line: "Every piece has the same odds.", mult: {}, orders: [], why: [], src: [] };
+    function nation(color) {
+      var id = cfg.nations && cfg.nations[color];
+      return window.NATIONS.find(function (n) { return n.id === id; }) || NONE;
+    }
+    function ordersFor(st, m, lvl) {
+      var t = st.board[m.from][1], d = (m.to >> 3) - (m.from >> 3), back = st.turn === "w" ? d > 0 : d < 0;
+      var is = { attack: !!(st.board[m.to] || m.ep), retreat: back, open: lvl === 1, danger: lvl === 2 };
+      return nation(st.turn).orders.filter(function (o) { return is[o.on] && o.p.indexOf(t) >= 0; });
+    }
+    function chance(base, x) { return base ? Math.min(80, Math.max(1, Math.round(base * x))) / 100 : 0; }
+    function refusal(st, m, lvl) {
+      var x = nation(st.turn).mult[st.board[m.from][1]] || 1;
+      ordersFor(st, m, lvl).forEach(function (o) { x *= o.x; });
+      return chance(cfg.odds[lvl], x);
+    }
     var RISK_NAMES = ["Protected", "Unprotected", "Threatened"];
     var RISK_VARS = ["--safe", "--open", "--danger"];
 
@@ -325,7 +364,7 @@
       var D = 2, moves = legal(st), freeze = -search(passTurn(st), D, -Infinity, Infinity), best = null, bv = -Infinity;
       order(st, moves).forEach(function (m) {
         if (m.promo && m.promo !== "Q") return;
-        var p = odds()[risk(st, m)];
+        var p = refusal(st, m, risk(st, m));
         var v = (1 - p) * -search(apply(st, m), D, -Infinity, Infinity) + p * freeze + Math.random() * 6;
         if (v > bv) { bv = v; best = m; }
       });
@@ -337,7 +376,6 @@
     var saved = store.load();
     var cfg = (saved && saved.cfg) || { mode: "ai", odds: [5, 15, 35] };
     var game = (saved && saved.game) || { st: newState(), hist: [], log: [], last: null, msg: null, caps: { w: [], b: [] } };
-    function odds() { return cfg.odds.map(function (x) { return x / 100; }); }
     function save() { store.save({ cfg: cfg, game: game }); }
 
     var sel = -1, selMoves = [], busy = false, anim = null;
@@ -357,22 +395,23 @@
     // Resolve an ordered move, with the chance of disobedience.
     function play(m) {
       var st = game.st, me = st.turn, pieceName = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" }[st.board[m.from][1]];
-      var who = me === "w" ? "White" : "Black";
-      var lvl = risk(st, m), p = odds()[lvl], ordered = san(st, m);
+      var nat = nation(me), who = (me === "w" ? "White" : "Black") + "'s" + (nat.adj ? " " + nat.adj : "");
+      var lvl = risk(st, m), p = refusal(st, m, lvl), ordered = san(st, m);
       game.hist.push(snapshot());
       if (game.hist.length > 200) game.hist.shift();
       var executed = m, msg = null, kind = "";
+      var proud = ordersFor(st, m, lvl).some(function (o) { return o.on === "retreat" && o.x > 1; });
       if (Math.random() < p) {
         var alts = legalFrom(st, m.from).filter(function (x) { return x.to !== m.to && risk(st, x) < lvl && (!x.promo || x.promo === "Q"); });
         if (alts.length) {
           executed = alts[Math.floor(Math.random() * alts.length)];
-          msg = who + "'s " + pieceName + " refused " + name(m.to) + " and ran to " + name(executed.to) + " instead.";
+          msg = who + " " + pieceName + " refused " + name(m.to) + " and ran to " + name(executed.to) + " instead.";
           kind = "warn";
         } else if (inCheck(st, me)) {
-          msg = who + "'s " + pieceName + " hesitated, but obeyed to save the king.";
+          msg = who + " " + pieceName + " hesitated, but obeyed to save the king.";
         } else {
           executed = null;
-          msg = who + "'s " + pieceName + " refused to move to " + name(m.to) + ". Turn lost.";
+          msg = who + " " + pieceName + (proud ? " refused to fall back to " : " refused to move to ") + name(m.to) + ". Turn lost.";
           kind = "bad";
         }
       }
@@ -420,8 +459,8 @@
     // ---------- Rendering ----------
     function render() {
       var st = game.st, b = st.board, checkSq = inCheck(st, st.turn) ? kingSq(b, st.turn) : -1;
-      var targets = {};
-      selMoves.forEach(function (m) { targets[m.to] = risk(st, m); });
+      var targets = {}, pct = {};
+      selMoves.forEach(function (m) { targets[m.to] = risk(st, m); pct[m.to] = Math.round(refusal(st, m, targets[m.to]) * 100); });
       var html = "";
       for (var d = 0; d < 64; d++) {
         var i = view === "b" ? 63 - d : d;
@@ -433,12 +472,14 @@
         if (x) inner += '<span class="pc ' + x[0] + (anim && anim.sq === i ? " " + anim.cls : "") + '">' + GLYPH[x[1]] + "</span>";
         if (i in targets) {
           var col = "var(" + RISK_VARS[targets[i]] + ")";
-          inner += x || (st.ep === i && b[sel] && b[sel][1] === "P") ? '<span class="ring" style="border-color:' + col + '"></span>' : '<span class="dot" style="background:' + col + '"></span>';
+          var hit = x || (st.ep === i && b[sel] && b[sel][1] === "P");
+          if (hit) inner += '<span class="ring" style="border-color:' + col + '"></span>';
+          inner += '<span class="pct' + (hit ? " low" : "") + '" style="background:' + col + '">' + pct[i] + "%</span>";
         }
         if ((d & 7) === 0) inner += '<span class="coord r">' + (8 - r) + "</span>";
         if ((d >> 3) === 7) inner += '<span class="coord f">' + FILES[c] + "</span>";
         var label = name(i) + (x ? " " + (x[0] === "w" ? "white " : "black ") + { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" }[x[1]] : "") +
-          (i in targets ? ", " + RISK_NAMES[targets[i]].toLowerCase() + " move" : "");
+          (i in targets ? ", " + RISK_NAMES[targets[i]].toLowerCase() + " move, " + pct[i] + "% chance of refusing" : "");
         html += '<button class="' + cls + '" data-sq="' + i + '" aria-label="' + label + '">' + inner + "</button>";
       }
       boardEl.innerHTML = html;
@@ -455,10 +496,14 @@
       bn.className = "banner" + (game.msg && game.msg.kind ? " " + game.msg.kind : "");
       bn.textContent = game.msg ? game.msg.text : "Tap a piece to see where it'll go, and how likely it is to obey.";
 
-      var o = cfg.odds;
-      document.getElementById("legend").innerHTML = RISK_NAMES.map(function (n, k) {
-        return '<span><i style="background:var(' + RISK_VARS[k] + ')"></i>' + n + " · " + o[k] + "% disobey</span>";
+      var side = sel >= 0 ? sel : -1, nt = nation(st.turn), t = side >= 0 && b[side] ? b[side][1] : "";
+      document.getElementById("legend").innerHTML = (t && nt.id ? "<span>" + nt.icon + " " + Kit.esc(nt.adj) + " " + PIECE[t] + "</span>" : "") + RISK_NAMES.map(function (n, k) {
+        return '<span><i style="background:var(' + RISK_VARS[k] + ')"></i>' + n + (t || !nt.id ? " · " + pieceOdds(nt, t, k) + "% disobey" : "") + "</span>";
       }).join("");
+      document.getElementById("armies").innerHTML = ["w", "b"].map(function (c) {
+        var n = nation(c), who = cfg.mode === "ai" ? (c === "w" ? "You" : "Computer") : (c === "w" ? "White" : "Black");
+        return '<button data-c="' + c + '" aria-label="' + who + ": " + Kit.esc(n.name) + '. Change army"><span class="ic">' + n.icon + "</span><span><small>" + who + "</small><b>" + Kit.esc(n.name) + "</b></span></button>";
+      }).join('<span class="vs">vs</span>');
 
       function capHtml(list) {
         return list.slice().sort(function (a, b) { return VALUE[b[1]] - VALUE[a[1]]; }).map(function (x) { return '<span class="pc ' + x[0] + '" style="font-size:20px">' + GLYPH[x[1]] + "</span>"; }).join("");
@@ -525,9 +570,60 @@
       cfg.mode = b.dataset.m; sel = -1; selMoves = [];
       save(); render(); syncView(true); maybeAI();
     };
+    // ---------- Armies ----------
+    var PIECE = { P: "pawn", N: "knight", B: "bishop", R: "rook", Q: "queen", K: "king" };
+    var ORDER_TEXT = { attack: "when capturing", retreat: "when falling back", open: "on unprotected squares", danger: "on threatened squares" };
+    function plural(p) { return p === "PNBRQ" ? "Everyone but the king" : p.split("").map(function (k, i) { return i ? PIECE[k] + "s" : PIECE[k][0].toUpperCase() + PIECE[k].slice(1) + "s"; }).join(", ").replace(/, ([^,]*)$/, " and $1"); }
+    // Odds for a plain order (no capture, not backwards) to a square of risk k.
+    function pieceOdds(n, t, k) {
+      var x = t && n.mult[t] || 1;
+      n.orders.forEach(function (o) { if (t && o.p.indexOf(t) >= 0 && ((k === 1 && o.on === "open") || (k === 2 && o.on === "danger"))) x *= o.x; });
+      return Math.round(chance(cfg.odds[k], x) * 100);
+    }
+    document.getElementById("armies").onclick = function (e) {
+      var bt = e.target.closest("button"); if (bt && !busy) pickArmy(bt.dataset.c);
+    };
+    function pickArmy(c) {
+      Kit.sheet(function (el, close) {
+        var who = cfg.mode === "ai" ? (c === "w" ? "your army" : "the computer's army") : (c === "w" ? "White's army" : "Black's army");
+        function choose(id) {
+          cfg.nations = { w: nation("w").id, b: nation("b").id }; cfg.nations[c] = id;
+          save(); render(); close();
+        }
+        function list() {
+          el.innerHTML = "<div><h2>Choose " + who + "</h2>" + '<button class="btn" id="rnd" style="width:100%">Surprise me</button>' +
+            [NONE].concat(window.NATIONS).map(function (n) {
+              return '<button class="nat" data-n="' + n.id + '" aria-current="' + (n.id === nation(c).id) + '"><span class="ic">' + n.icon + "</span><span><b>" + Kit.esc(n.name) + "</b><small>" + Kit.esc(n.line) + "</small></span></button>";
+            }).join("") + "</div>";
+          el.querySelector("#rnd").onclick = function () { choose(window.NATIONS[Math.floor(Math.random() * window.NATIONS.length)].id); };
+          el.querySelectorAll(".nat").forEach(function (x) { x.onclick = function () { x.dataset.n ? detail(window.NATIONS.find(function (n) { return n.id === x.dataset.n; })) : choose(""); }; });
+        }
+        function detail(n) {
+          var rows = "PNBRQK".split("").map(function (t) {
+            return "<tr><td>" + PIECE[t][0].toUpperCase() + PIECE[t].slice(1) + "</td>" + [0, 1, 2].map(function (k) {
+              var v = pieceOdds(n, t, k), d = cfg.odds[k];
+              return '<td class="' + (v >= d * 1.25 ? "up" : v <= d * 0.75 ? "dn" : "") + '">' + v + "%</td>";
+            }).join("") + "</tr>";
+          }).join("");
+          var special = n.orders.filter(function (o) { return o.on === "attack" || o.on === "retreat"; }).map(function (o) {
+            return "<p class=\"why\">" + plural(o.p) + (o.p === "PNBRQ" ? " is" : " are") + " <strong>" + (o.x < 1 ? "much less" : "much more") + "</strong> likely to refuse " + ORDER_TEXT[o.on] + ".</p>";
+          }).join("");
+          el.innerHTML = "<div><h2>" + n.icon + " " + Kit.esc(n.name) + "</h2><p style=\"color:var(--muted);margin:2px 0 0;font-size:14px\">" + Kit.esc(n.era) + "</p>" +
+            '<table class="odds-t"><caption style="text-align:left;font-size:13px;color:var(--muted);padding-bottom:4px">Chance of refusing an order</caption><tr><th></th><th>Protected</th><th>Unprotected</th><th>Threatened</th></tr>' + rows + "</table>" + special +
+            n.why.map(function (w) { return '<p class="why"><b>' + (w[0] === "↓" ? "Falling back" : plural(w[0])) + "</b>" + Kit.esc(w[1]) + "</p>"; }).join("") +
+            '<p class="srcs">Read more: ' + n.src.map(function (x) { return '<a href="' + x[1] + '" target="_blank" rel="noopener">' + Kit.esc(x[0]) + "</a>"; }).join(" · ") + "</p>" +
+            '<div class="actions"><button class="btn" id="nBack">Back</button><button class="btn primary" id="nPick">Choose</button></div></div>';
+          el.querySelector("#nBack").onclick = list;
+          el.querySelector("#nPick").onclick = function () { choose(n.id); };
+          el.scrollTop = 0; if (el.firstChild) el.firstChild.scrollTop = 0;
+        }
+        list();
+      });
+    }
+
     document.getElementById("setBtn").onclick = function () {
       Kit.sheet(function (el, close) {
-        var draft = { mode: cfg.mode, odds: cfg.odds.slice(), rotate: cfg.rotate !== false };
+        var draft = { mode: cfg.mode, odds: cfg.odds.slice(), rotate: cfg.rotate !== false, nations: cfg.nations };
         function sliders() {
           return RISK_NAMES.map(function (n, k) {
             return '<label><span class="slider-row"><span>' + n + ' square</span><span class="mono" id="ov' + k + '">' + draft.odds[k] + '%</span></span></label>' +
@@ -535,7 +631,7 @@
           }).join("");
         }
         el.innerHTML = "<div><h2>Settings</h2>" +
-          '<label>Chance a piece disobeys</label>' + sliders() +
+          '<label>Base chance a piece disobeys (armies raise or lower it)</label>' + sliders() +
           '<label class="check-row" style="color:var(--fg)"><input type="checkbox" id="fRot"' + (draft.rotate ? " checked" : "") + ' />Turn the board for each player (two players)</label>' +
           '<div class="actions"><button class="btn" id="fReset">Default odds</button><button class="btn primary" id="fDone">Done</button></div></div>';
         el.addEventListener("input", function (e) {

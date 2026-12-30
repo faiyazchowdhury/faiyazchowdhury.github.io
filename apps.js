@@ -82,7 +82,7 @@ window.APPS = [
   {
     slug: "stochastic-chess",
     name: "Chess",
-    blurb: "Stochastic chess: pieces may disobey",
+    blurb: "Stochastic chess: pick a historical army whose pieces may disobey",
     glyph: "♞",
     hue: 20,
     section: "Learning",
