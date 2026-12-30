@@ -65,7 +65,10 @@
     if (this.status !== "waiting") this.set("connecting");
     load().then(function () {
       if (!live()) return;
-      var opts = window.PEER_OPTIONS || {}, p = self.peer = host ? new window.Peer(PREFIX + self.o.code, opts) : new window.Peer(opts);
+      // A phone that was in the background leaves its old connection behind on the server for up to 90 seconds.
+      // The same token lets the host take its name back at once instead of waiting that out.
+      var opts = Object.assign({}, window.PEER_OPTIONS); if (host) opts.token = self.o.token;
+      var p = self.peer = host ? new window.Peer(PREFIX + self.o.code, opts) : new window.Peer(opts);
       p.on("open", function () {
         if (!live()) return;
         self.set("waiting");
@@ -77,7 +80,7 @@
           self.tries++;
           if (self.tries >= 3) self.set("failed");
           self.retry(1500);
-        }, 15000);
+        }, 12000);
       });
       if (host) p.on("connection", function (c) { if (live()) self.wire(c, live); else c.close(); });
       p.on("disconnected", function () {

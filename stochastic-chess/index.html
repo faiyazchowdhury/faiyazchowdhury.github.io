@@ -558,6 +558,7 @@
       var b = e.target.closest(".sq"); if (!b || busy || game.st.over) return;
       if (mode() === "ai" && game.st.turn !== "w") return;
       if (net && (game.st.turn !== net.color || net.pending)) return;
+      if (net && net.status === "invited") { Kit.toast("Tap Join game first"); return; }
       if (net && net.status !== "on") { Kit.toast(net.guest ? "Waiting for your friend to reconnect" : "Invite a friend first"); return; }
       var sq = +b.dataset.sq, x = game.st.board[sq];
       var hits = selMoves.filter(function (m) { return m.to === sq; });
@@ -604,7 +605,7 @@
     // Switching opponent keeps the current game; the computer takes over black if it's black's turn.
     document.getElementById("modeBar").onclick = function (e) {
       var b = e.target.closest("button"); if (!b || busy || b.dataset.m === mode()) return;
-      if (b.dataset.m === "net") { goOnline({ role: "host", code: randomId(12), token: "", guest: "", color: "w", nations: { w: nation("w").id, b: "" }, odds: cfg.odds.slice(), v: 0, game: freshGame() }); return; }
+      if (b.dataset.m === "net") { goOnline({ role: "host", code: randomId(12), token: randomId(20), guest: "", color: "w", nations: { w: nation("w").id, b: "" }, odds: cfg.odds.slice(), v: 0, game: freshGame() }); return; }
       if (net && !leave(true)) return;
       cfg.mode = b.dataset.m; sel = -1; selMoves = [];
       save(); render(); syncView(true); maybeAI();
@@ -678,6 +679,9 @@
       if (!net) localGame = game;
       net = s; game = s.game; net.pending = false; net.status = "connecting";
       sel = -1; selMoves = []; busy = false;
+      if (s.role === "host" && !s.token) s.token = randomId(20);
+      if (s.invited) { s.status = "invited"; render(); syncView(false); return; } // wait for a real tap
+      dropJoin();
       net.link = new window.ChessLink({
         role: s.role, code: s.code, token: s.token,
         seat: function (token) { if (!s.guest) { s.guest = token; save(); } return s.guest === token; },
@@ -718,7 +722,7 @@
     }
     function setArmy(id) {
       if (game.log.length) return;
-      if (net.role === "guest") { net.wish = id; net.nations[net.color] = id; render(); net.link.send({ t: "army", id: id }); return; }
+      if (net.role === "guest") { net.wish = id; net.nations[net.color] = id; render(); if (net.link) net.link.send({ t: "army", id: id }); return; }
       net.nations[net.color] = id; share(); save(); render();
     }
     // Guest: the state comes from another phone, so check every part of it before showing it.
@@ -753,15 +757,16 @@
     function leave(ask) {
       var live = net.status !== "left" && net.status !== "taken" && game.log.length && !game.st.over;
       if (ask && live && !confirm("Leave this online game? It will end for both of you.")) return false;
-      if (net.status !== "left" && net.status !== "taken") { net.link.send({ t: "left" }); net.link.close(); }
-      net = null; game = localGame; localGame = null; netStore.save(null);
+      if (net.status !== "left" && net.status !== "taken") { if (net.link) { net.link.send({ t: "left" }); net.link.close(); } }
+      dropJoin(); net = null; game = localGame; localGame = null; netStore.save(null);
       sel = -1; selMoves = []; render(); syncView(false); maybeAI();
       return true;
     }
     function renderInvite() {
       var el = document.getElementById("invite"), st = net && net.status, h = "";
       if (net && st !== "on") {
-        if (st === "left") h = "<b>Your friend left</b><p>The game is over. Tap Leave game to go back.</p>";
+        if (st === "invited") h = '<b>You\'re invited to a game</b><p>Your friend plays white. Pick your army below if you like, then join.</p><div class="row"><button class="btn primary" id="invJoin">Join game</button><button class="btn" id="invNo">No thanks</button></div>';
+        else if (st === "left") h = "<b>Your friend left</b><p>The game is over. Tap Leave game to go back.</p>";
         else if (st === "taken") h = "<b>This game already has two players</b><p>Ask your friend for a new invite link.</p>";
         else if (net.guest && game.log.length) h = "<b>Reconnecting…</b><p>Your friend may have switched apps. The game picks up where it was when you're both back.</p>";
         else if (net.role === "guest") h = "<b>Joining your friend's game…</b><p>Ask them to have the game open on their phone.</p>";
@@ -769,7 +774,7 @@
         else h = "<b>Invite a friend</b><p>Send them this link, then come back here. The game starts when they open it.</p>" +
           '<div class="link">' + Kit.esc(inviteLink()) + '</div><div class="row"><button class="btn primary" id="invShare">Send invite</button><button class="btn" id="invCopy">Copy link</button></div>' +
           (st === "connecting" ? "<p>Getting the link ready…</p>" : "<p>Waiting for them to open it…</p>");
-        if (st === "failed") h += "<p>Having trouble connecting. Some work, school or mobile networks block it, so try Wi-Fi on one of the phones. Still trying…</p>";
+        if (st === "failed") h += "<p>Still trying. First check that your friend has the game open on their screen. Some work, school or mobile networks block the connection too, so try Wi-Fi on one of the phones.</p>";
       }
       el.hidden = !h;
       if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
@@ -779,6 +784,8 @@
       function copy() {
         (navigator.clipboard ? navigator.clipboard.writeText(inviteLink()) : Promise.reject()).then(function () { Kit.toast("Link copied"); }, function () { Kit.toast("Press and hold the link to copy it"); });
       }
+      if (e.target.id === "invJoin") { net.invited = false; goOnline(net); }
+      if (e.target.id === "invNo") leave(false);
       if (e.target.id === "invCopy") copy();
       if (e.target.id === "invShare") {
         if (navigator.share) navigator.share({ title: "Stochastic Chess", text: "Play me at chess. The pieces may not obey.", url: inviteLink() }).catch(function (x) { if (x && x.name !== "AbortError") copy(); });
@@ -786,11 +793,12 @@
       }
     };
     // Open an invite, or pick up an online game that was running when the page closed.
+    function dropJoin() { if (location.search) history.replaceState(null, "", location.pathname); }
     function resumeOnline() {
       var join = new URLSearchParams(location.search).get("join"), old = netStore.load();
-      if (join !== null) history.replaceState(null, "", location.pathname);
       if (join && /^[a-z0-9]{6,20}$/.test(join) && !(old && old.code === join)) {
-        goOnline({ role: "guest", code: join, token: randomId(20), guest: "", color: "b", nations: { w: "", b: "" }, wish: nation("w").id, odds: cfg.odds.slice(), v: 0, game: freshGame() });
+        // Messaging apps open links to draw a preview. Joining straight away would let the preview take the seat.
+        goOnline({ role: "guest", invited: true, code: join, token: randomId(20), guest: "", color: "b", nations: { w: "", b: "" }, wish: nation("w").id, odds: cfg.odds.slice(), v: 0, game: freshGame() });
       } else if (old && old.code && old.game) {
         old.game.hist = []; old.wish = old.nations && old.nations[old.color];
         old.greeted = !!old.guest;
