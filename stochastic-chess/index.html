@@ -74,6 +74,13 @@
     .odds-t .up { color: var(--danger); font-weight: 600; } .odds-t .dn { color: var(--safe); font-weight: 600; }
     .why { font-size: 14px; line-height: 1.5; margin: 12px 0 0; }
     .why b { display: block; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+    [hidden] { display: none !important; }
+    .invite { max-width: 520px; padding: 16px; margin-bottom: 14px; font-size: 14.5px; line-height: 1.5; }
+    .invite b { display: block; font-size: 16px; }
+    .invite p { margin: 4px 0 0; color: var(--muted); }
+    .invite .link { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font: 500 12.5px/1.4 "JetBrains Mono", monospace; overflow-wrap: anywhere; user-select: all; -webkit-user-select: all; }
+    .invite .row { display: flex; gap: 8px; margin-top: 12px; }
+    .invite .row .btn { flex: 1; }
     .srcs { font-size: 12.5px; color: var(--muted); margin-top: 14px; } .srcs a { color: inherit; }
     .coord { position: absolute; font-size: 9.5px; font-weight: 600; opacity: .7; pointer-events: none; font-family: "JetBrains Mono", monospace; }
     .coord.f { right: 3px; bottom: 1px; }
@@ -115,10 +122,12 @@
       <div class="seg" id="modeBar" role="group" aria-label="Opponent" style="margin-top:12px">
         <button data-m="ai">vs Computer</button>
         <button data-m="2p">Two players</button>
+        <button data-m="net">Online</button>
       </div>
       <p class="sub" id="modeLine"></p>
     </header>
 
+    <div class="invite card" id="invite" hidden></div>
     <div class="armies" id="armies" aria-label="Armies"></div>
 
     <div class="status"><span class="turn-dot w" id="turnDot"></span><div><div class="txt" id="statusTxt"></div><div class="sub" id="statusSub"></div></div></div>
@@ -151,6 +160,7 @@
         <p>A piece that disobeys gets scared. It moves to one of its own <b>safer</b> squares instead, if it has one. Otherwise it freezes and your turn is lost. While your king is in check, a piece with no safer square always obeys, so you're never left in check.</p>
         <p>Tap a piece to see its moves. Each square is tinted by its risk and shows the chance of a refusal. Change the base odds in <b>Settings</b>.</p>
         <p><b>Armies.</b> Tap either army above the board to give that side a historical one. Each piece type then has its own odds, and some armies treat certain orders differently: Mongols don't mind falling back, French knights hate it. Every army describes one period, not a modern country or its people. The numbers are a game designer's reading of the history, and the sources are listed with each army.</p>
+        <p><b>Online.</b> Tap <b>Online</b>, send the invite link to a friend, and play from two phones. Both of you need the game open. If one of you switches apps or loses signal, it reconnects when you're both back. The phones connect directly to each other, so each can see the other's internet address: only send the link to people you know. A free public service, PeerJS, introduces the two phones. The phone that made the invite rolls the dice for both sides.</p>
         <p>The game is saved in this browser, so you can come back to it later.</p>
       </div>
     </details>
@@ -158,6 +168,7 @@
 
   <script src="../shared/store.js"></script>
   <script src="nations.js"></script>
+  <script src="online.js"></script>
   <script>
   (function () {
     // ---------- Board basics ----------
@@ -303,7 +314,7 @@
     // Chance (0..1) that the piece refuses this order: base odds for the square, times the army's own habits.
     var NONE = { id: "", name: "No army", era: "Standard odds", adj: "", icon: "♟️", line: "Every piece has the same odds.", mult: {}, orders: [], why: [], src: [] };
     function nation(color) {
-      var id = cfg.nations && cfg.nations[color];
+      var from = net ? net.nations : cfg.nations, id = from && from[color];
       return window.NATIONS.find(function (n) { return n.id === id; }) || NONE;
     }
     function ordersFor(st, m, lvl) {
@@ -315,7 +326,7 @@
     function refusal(st, m, lvl) {
       var x = nation(st.turn).mult[st.board[m.from][1]] || 1;
       ordersFor(st, m, lvl).forEach(function (o) { x *= o.x; });
-      return chance(cfg.odds[lvl], x);
+      return chance(baseOdds()[lvl], x);
     }
     var RISK_NAMES = ["Protected", "Unprotected", "Threatened"];
     var RISK_VARS = ["--safe", "--open", "--danger"];
@@ -376,14 +387,22 @@
     var saved = store.load();
     var cfg = (saved && saved.cfg) || { mode: "ai", odds: [5, 15, 35] };
     var game = (saved && saved.game) || { st: newState(), hist: [], log: [], last: null, msg: null, caps: { w: [], b: [] } };
-    function save() { store.save({ cfg: cfg, game: game }); }
+    // An online game is kept apart from the local one, which waits in localGame.
+    var net = null, localGame = null, netStore = new Kit.Store("stochastic-chess:online", null);
+    function baseOdds() { return net ? net.odds : cfg.odds; }
+    function mode() { return net ? "net" : cfg.mode; }
+    function save() {
+      if (!net) return store.save({ cfg: cfg, game: game });
+      netStore.save({ role: net.role, code: net.code, token: net.token, guest: net.guest, color: net.color, nations: net.nations, odds: net.odds, v: net.v, game: wire(game) });
+    }
+    function wire(g) { return { st: g.st, log: g.log, last: g.last, msg: g.msg, caps: g.caps, hist: [] }; }
 
     var sel = -1, selMoves = [], busy = false, anim = null;
     // Which colour sits at the bottom. With two players it follows the side to move (unless turned off).
     var view = "w";
-    view = cfg.mode === "2p" && cfg.rotate !== false ? game.st.turn : "w";
+    view = mode() === "2p" && cfg.rotate !== false ? game.st.turn : "w";
     function syncView(animate) {
-      var v = cfg.mode === "2p" && cfg.rotate !== false ? (game.st.over ? view : game.st.turn) : "w";
+      var v = mode() === "2p" && cfg.rotate !== false ? (game.st.over ? view : game.st.turn) : net ? net.color : "w";
       if (v === view) return;
       view = v; render();
       if (animate) { boardEl.classList.remove("turning"); void boardEl.offsetWidth; boardEl.classList.add("turning"); }
@@ -394,6 +413,10 @@
 
     // Resolve an ordered move, with the chance of disobedience.
     function play(m) {
+      if (net && net.role === "guest") { // the host rolls the dice and sends back the result
+        net.pending = true; net.link.send({ t: "move", v: net.v, from: m.from, to: m.to, promo: m.promo || null });
+        render(); return;
+      }
       var st = game.st, me = st.turn, pieceName = { K: "king", Q: "queen", R: "rook", B: "bishop", N: "knight", P: "pawn" }[st.board[m.from][1]];
       var nat = nation(me), who = (me === "w" ? "White" : "Black") + "'s" + (nat.adj ? " " + nat.adj : "");
       var lvl = risk(st, m), p = refusal(st, m, lvl), ordered = san(st, m);
@@ -433,9 +456,10 @@
       }
       game.msg = msg ? { text: msg, kind: kind } : null;
       checkOver();
+      if (net) share();
       save();
       render();
-      if (cfg.mode === "2p" && cfg.rotate !== false && !game.st.over) {
+      if (mode() === "2p" && cfg.rotate !== false && !game.st.over) {
         // Let the move (or refusal) register, then turn the board for the next player.
         busy = true;
         setTimeout(function () { busy = false; syncView(true); render(); }, 1100);
@@ -451,7 +475,7 @@
       }
     }
     function maybeAI() {
-      if (cfg.mode !== "ai" || game.st.turn !== "b" || game.st.over) return;
+      if (mode() !== "ai" || game.st.turn !== "b" || game.st.over) return;
       busy = true; render();
       setTimeout(function () { busy = false; play(aiMove(game.st)); }, 550);
     }
@@ -486,11 +510,12 @@
       anim = null;
 
       document.getElementById("turnDot").className = "turn-dot " + st.turn;
-      var you = cfg.mode === "ai" ? (st.turn === "w" ? "Your move" : "Computer is thinking…") : (st.turn === "w" ? "White to move" : "Black to move");
+      var you = mode() === "ai" ? (st.turn === "w" ? "Your move" : "Computer is thinking…") : (st.turn === "w" ? "White to move" : "Black to move");
+      if (net) you = net.pending ? "Rolling the dice…" : st.turn === net.color ? "Your move" : "Your friend's move";
       document.getElementById("statusTxt").textContent = st.over || (checkSq >= 0 ? (st.turn === "w" ? "White" : "Black") + " is in check" : you);
-      document.getElementById("statusSub").textContent = st.over ? "Tap New game to play again" : checkSq >= 0 ? you : "";
-      document.getElementById("modeLine").textContent = cfg.mode === "ai" ? "You play white against the computer." : "Pass the phone between turns.";
-      document.querySelectorAll("#modeBar button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.m === cfg.mode); });
+      document.getElementById("statusSub").textContent = st.over ? "Tap " + (net ? "Rematch" : "New game") + " to play again" : checkSq >= 0 ? you : "";
+      document.getElementById("modeLine").textContent = mode() === "ai" ? "You play white against the computer." : net ? "You play " + (net.color === "w" ? "white" : "black") + ", on your own phone." : "Pass the phone between turns.";
+      document.querySelectorAll("#modeBar button").forEach(function (b) { b.setAttribute("aria-pressed", b.dataset.m === mode()); });
 
       var bn = document.getElementById("banner");
       bn.className = "banner" + (game.msg && game.msg.kind ? " " + game.msg.kind : "");
@@ -501,7 +526,7 @@
         return '<span><i style="background:var(' + RISK_VARS[k] + ')"></i>' + n + (t || !nt.id ? " · " + pieceOdds(nt, t, k) + "% disobey" : "") + "</span>";
       }).join("");
       document.getElementById("armies").innerHTML = ["w", "b"].map(function (c) {
-        var n = nation(c), who = cfg.mode === "ai" ? (c === "w" ? "You" : "Computer") : (c === "w" ? "White" : "Black");
+        var n = nation(c), who = mode() === "ai" ? (c === "w" ? "You" : "Computer") : net ? (c === net.color ? "You" : "Friend") : (c === "w" ? "White" : "Black");
         return '<button data-c="' + c + '" aria-label="' + who + ": " + Kit.esc(n.name) + '. Change army"><span class="ic">' + n.icon + "</span><span><small>" + who + "</small><b>" + Kit.esc(n.name) + "</b></span></button>";
       }).join('<span class="vs">vs</span>');
 
@@ -522,11 +547,18 @@
       }
       document.getElementById("log").innerHTML = lines.length ? lines.join("<br>") : '<span>No moves yet.</span>';
       document.getElementById("undoBtn").disabled = !game.hist.length || busy;
+      document.getElementById("undoBtn").hidden = !!net;
+      document.getElementById("newBtn").textContent = !net ? "New game" : st.over ? "Rematch" : "Resign";
+      document.getElementById("newBtn").disabled = !!net && (net.status !== "on" || (!st.over && !game.log.length));
+      document.getElementById("setBtn").textContent = net ? "Leave game" : "Settings";
+      renderInvite();
     }
 
     boardEl.addEventListener("click", function (e) {
       var b = e.target.closest(".sq"); if (!b || busy || game.st.over) return;
-      if (cfg.mode === "ai" && game.st.turn !== "w") return;
+      if (mode() === "ai" && game.st.turn !== "w") return;
+      if (net && (game.st.turn !== net.color || net.pending)) return;
+      if (net && net.status !== "on") { Kit.toast(net.guest ? "Waiting for your friend to reconnect" : "Invite a friend first"); return; }
       var sq = +b.dataset.sq, x = game.st.board[sq];
       var hits = selMoves.filter(function (m) { return m.to === sq; });
       if (hits.length) {
@@ -551,8 +583,8 @@
     }
 
     document.getElementById("undoBtn").onclick = function () {
-      if (!game.hist.length || busy) return;
-      var steps = cfg.mode === "ai" && game.st.turn === "w" && game.hist.length >= 2 ? 2 : 1;
+      if (net || !game.hist.length || busy) return;
+      var steps = mode() === "ai" && game.st.turn === "w" && game.hist.length >= 2 ? 2 : 1;
       var snap;
       while (steps-- && game.hist.length) snap = game.hist.pop();
       var s = JSON.parse(snap);
@@ -560,13 +592,20 @@
       sel = -1; selMoves = []; save(); render(); syncView(true); maybeAI();
     };
     document.getElementById("newBtn").onclick = function () {
+      if (net) {
+        if (game.st.over) net.role === "host" ? rematch() : net.link.send({ t: "rematch" });
+        else if (confirm("Resign this game?")) net.role === "host" ? resign(net.color) : net.link.send({ t: "resign" });
+        return;
+      }
       if (game.log.length && !game.st.over && !confirm("Start a new game?")) return;
       game = { st: newState(), hist: [], log: [], last: null, msg: null, caps: { w: [], b: [] } };
       sel = -1; selMoves = []; save(); render(); syncView(true);
     };
     // Switching opponent keeps the current game; the computer takes over black if it's black's turn.
     document.getElementById("modeBar").onclick = function (e) {
-      var b = e.target.closest("button"); if (!b || busy || b.dataset.m === cfg.mode) return;
+      var b = e.target.closest("button"); if (!b || busy || b.dataset.m === mode()) return;
+      if (b.dataset.m === "net") { goOnline({ role: "host", code: randomId(12), token: "", guest: "", color: "w", nations: { w: nation("w").id, b: "" }, odds: cfg.odds.slice(), v: 0, game: freshGame() }); return; }
+      if (net && !leave(true)) return;
       cfg.mode = b.dataset.m; sel = -1; selMoves = [];
       save(); render(); syncView(true); maybeAI();
     };
@@ -578,15 +617,19 @@
     function pieceOdds(n, t, k) {
       var x = t && n.mult[t] || 1;
       n.orders.forEach(function (o) { if (t && o.p.indexOf(t) >= 0 && ((k === 1 && o.on === "open") || (k === 2 && o.on === "danger"))) x *= o.x; });
-      return Math.round(chance(cfg.odds[k], x) * 100);
+      return Math.round(chance(baseOdds()[k], x) * 100);
     }
     document.getElementById("armies").onclick = function (e) {
-      var bt = e.target.closest("button"); if (bt && !busy) pickArmy(bt.dataset.c);
+      var bt = e.target.closest("button"); if (!bt || busy) return;
+      if (net && bt.dataset.c !== net.color) { Kit.toast("Your friend picks that one"); return; }
+      if (net && game.log.length) { Kit.toast("Armies are locked once the game starts"); return; }
+      pickArmy(bt.dataset.c);
     };
     function pickArmy(c) {
       Kit.sheet(function (el, close) {
-        var who = cfg.mode === "ai" ? (c === "w" ? "your army" : "the computer's army") : (c === "w" ? "White's army" : "Black's army");
+        var who = net ? "your army" : mode() === "ai" ? (c === "w" ? "your army" : "the computer's army") : (c === "w" ? "White's army" : "Black's army");
         function choose(id) {
+          if (net) { close(); setArmy(id); return; }
           cfg.nations = { w: nation("w").id, b: nation("b").id }; cfg.nations[c] = id;
           save(); render(); close();
         }
@@ -601,7 +644,7 @@
         function detail(n) {
           var rows = "PNBRQK".split("").map(function (t) {
             return "<tr><td>" + PIECE[t][0].toUpperCase() + PIECE[t].slice(1) + "</td>" + [0, 1, 2].map(function (k) {
-              var v = pieceOdds(n, t, k), d = cfg.odds[k];
+              var v = pieceOdds(n, t, k), d = baseOdds()[k];
               return '<td class="' + (v >= d * 1.25 ? "up" : v <= d * 0.75 ? "dn" : "") + '">' + v + "%</td>";
             }).join("") + "</tr>";
           }).join("");
@@ -621,7 +664,142 @@
       });
     }
 
+    // ---------- Online ----------
+    // The host holds the real game. The guest sends orders and shows whatever state comes back.
+    function randomId(n) {
+      var a = new Uint8Array(n), abc = "abcdefghjkmnpqrstuvwxyz23456789"; crypto.getRandomValues(a);
+      return Array.from(a, function (x) { return abc[x % abc.length]; }).join("");
+    }
+    function freshGame() { return { st: newState(), hist: [], log: [], last: null, msg: null, caps: { w: [], b: [] } }; }
+    function knownArmy(id) { return window.NATIONS.some(function (n) { return n.id === id; }) ? id : ""; }
+    function inviteLink() { return location.origin + location.pathname + "?join=" + net.code; }
+
+    function goOnline(s) {
+      if (!net) localGame = game;
+      net = s; game = s.game; net.pending = false; net.status = "connecting";
+      sel = -1; selMoves = []; busy = false;
+      net.link = new window.ChessLink({
+        role: s.role, code: s.code, token: s.token,
+        seat: function (token) { if (!s.guest) { s.guest = token; save(); } return s.guest === token; },
+        onStatus: function (x) { s.status = x; if (x !== "on") s.pending = false; if (net === s) { if (x === "taken") netStore.save(null); render(); } },
+        onReady: function () {
+          if (net !== s) return;
+          if (s.role === "host") share(); else if (!s.greeted) { s.greeted = true; s.link.send({ t: "army", id: knownArmy(s.wish) }); }
+        },
+        onMessage: function (m) { if (net === s) s.role === "host" ? fromGuest(m) : fromHost(m); }
+      });
+      save(); render(); syncView(false);
+    }
+    // Host: tell the guest how things stand.
+    function share() { net.v++; send(); }
+    function send() { net.link.send({ t: "state", v: net.v, color: opp(net.color), nations: net.nations, odds: net.odds, anim: anim, game: wire(game) }); }
+    function fromGuest(m) {
+      var theirs = opp(net.color), st = game.st;
+      if (m.t === "left") friendLeft();
+      else if (m.t === "army" && !game.log.length) { net.nations[theirs] = knownArmy(m.id); share(); save(); render(); }
+      else if (m.t === "resign") resign(theirs);
+      else if (m.t === "rematch") rematch();
+      else if (m.t === "move") {
+        var ok = m.v === net.v && !st.over && st.turn === theirs && Number.isInteger(m.from) && st.board[m.from] && st.board[m.from][0] === theirs;
+        var mv = ok && legalFrom(st, m.from).find(function (x) { return x.to === m.to && (x.promo || null) === (m.promo || null); });
+        if (mv) play(mv); else send();
+      } else if (m.t === "army") send();
+    }
+    function friendLeft() { net.link.close(); net.status = "left"; netStore.save(null); render(); }
+    function resign(c) {
+      if (game.st.over || !game.log.length) return;
+      game.st.over = (c === "w" ? "White resigned. Black wins" : "Black resigned. White wins");
+      sel = -1; selMoves = []; share(); save(); render();
+    }
+    function rematch() { // swap colours, keep armies
+      if (!game.st.over) return;
+      net.color = opp(net.color); net.nations = { w: net.nations.b, b: net.nations.w };
+      game = freshGame(); sel = -1; selMoves = []; share(); save(); render(); syncView(true);
+    }
+    function setArmy(id) {
+      if (game.log.length) return;
+      if (net.role === "guest") { net.wish = id; net.nations[net.color] = id; render(); net.link.send({ t: "army", id: id }); return; }
+      net.nations[net.color] = id; share(); save(); render();
+    }
+    // Guest: the state comes from another phone, so check every part of it before showing it.
+    function cleanGame(g) {
+      var PC = /^[wb][KQRBNP]$/, MV = /^[A-Za-z0-9=+#-]{1,10}$/, s = g && g.st;
+      function sq(x) { return Number.isInteger(x) && x >= 0 && x < 64; }
+      function text(x) { return String(x).slice(0, 200); }
+      if (!s || !Array.isArray(s.board) || s.board.length !== 64 || !s.board.every(function (x) { return x === null || (typeof x === "string" && PC.test(x)); })) return null;
+      if (s.board.filter(function (x) { return x === "wK"; }).length !== 1 || s.board.filter(function (x) { return x === "bK"; }).length !== 1) return null;
+      if ((s.turn !== "w" && s.turn !== "b") || !s.castle || !Array.isArray(g.log) || g.log.length > 3000 || !g.caps) return null;
+      function caps(l) { return (Array.isArray(l) ? l : []).filter(function (x) { return typeof x === "string" && PC.test(x); }).slice(0, 16); }
+      return {
+        st: { board: s.board.slice(), turn: s.turn, castle: { wK: !!s.castle.wK, wQ: !!s.castle.wQ, bK: !!s.castle.bK, bQ: !!s.castle.bQ }, ep: sq(s.ep) ? s.ep : -1, over: s.over ? text(s.over) : null },
+        hist: [],
+        log: g.log.map(function (e) { return { c: e && e.c === "b" ? "b" : "w", ordered: e && MV.test(e.ordered) ? String(e.ordered) : "?", did: e && e.did && MV.test(e.did) ? String(e.did) : null, ok: !!(e && e.ok) }; }),
+        last: g.last && sq(g.last.from) && sq(g.last.to) ? { from: g.last.from, to: g.last.to } : null,
+        msg: g.msg ? { text: text(g.msg.text), kind: g.msg.kind === "warn" || g.msg.kind === "bad" ? g.msg.kind : "" } : null,
+        caps: { w: caps(g.caps.w), b: caps(g.caps.b) }
+      };
+    }
+    function fromHost(m) {
+      if (m.t === "left") { friendLeft(); return; }
+      if (m.t !== "state") return;
+      var g = cleanGame(m.game), n = m.nations || {}, o = m.odds;
+      if (!g || !Number.isInteger(m.v) || (m.color !== "w" && m.color !== "b")) return;
+      if (!Array.isArray(o) || o.length !== 3 || !o.every(function (x) { return Number.isInteger(x) && x >= 0 && x <= 80; })) return;
+      net.v = m.v; net.color = m.color; net.odds = o.slice(); net.nations = { w: knownArmy(n.w), b: knownArmy(n.b) }; net.wish = net.nations[m.color];
+      net.pending = false; net.guest = "me"; game = g;
+      if (m.anim && Number.isInteger(m.anim.sq) && (m.anim.cls === "fly" || m.anim.cls === "shake")) anim = { sq: m.anim.sq, cls: m.anim.cls };
+      sel = -1; selMoves = []; save(); render(); syncView(true);
+    }
+    function leave(ask) {
+      var live = net.status !== "left" && net.status !== "taken" && game.log.length && !game.st.over;
+      if (ask && live && !confirm("Leave this online game? It will end for both of you.")) return false;
+      if (net.status !== "left" && net.status !== "taken") { net.link.send({ t: "left" }); net.link.close(); }
+      net = null; game = localGame; localGame = null; netStore.save(null);
+      sel = -1; selMoves = []; render(); syncView(false); maybeAI();
+      return true;
+    }
+    function renderInvite() {
+      var el = document.getElementById("invite"), st = net && net.status, h = "";
+      if (net && st !== "on") {
+        if (st === "left") h = "<b>Your friend left</b><p>The game is over. Tap Leave game to go back.</p>";
+        else if (st === "taken") h = "<b>This game already has two players</b><p>Ask your friend for a new invite link.</p>";
+        else if (net.guest && game.log.length) h = "<b>Reconnecting…</b><p>Your friend may have switched apps. The game picks up where it was when you're both back.</p>";
+        else if (net.role === "guest") h = "<b>Joining your friend's game…</b><p>Ask them to have the game open on their phone.</p>";
+        else if (net.guest) h = "<b>Waiting for your friend to come back…</b>";
+        else h = "<b>Invite a friend</b><p>Send them this link, then come back here. The game starts when they open it.</p>" +
+          '<div class="link">' + Kit.esc(inviteLink()) + '</div><div class="row"><button class="btn primary" id="invShare">Send invite</button><button class="btn" id="invCopy">Copy link</button></div>' +
+          (st === "connecting" ? "<p>Getting the link ready…</p>" : "<p>Waiting for them to open it…</p>");
+        if (st === "failed") h += "<p>Having trouble connecting. Some work, school or mobile networks block it, so try Wi-Fi on one of the phones. Still trying…</p>";
+      }
+      el.hidden = !h;
+      if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }
+    }
+    document.getElementById("invite").onclick = function (e) {
+      if (!net) return;
+      function copy() {
+        (navigator.clipboard ? navigator.clipboard.writeText(inviteLink()) : Promise.reject()).then(function () { Kit.toast("Link copied"); }, function () { Kit.toast("Press and hold the link to copy it"); });
+      }
+      if (e.target.id === "invCopy") copy();
+      if (e.target.id === "invShare") {
+        if (navigator.share) navigator.share({ title: "Stochastic Chess", text: "Play me at chess. The pieces may not obey.", url: inviteLink() }).catch(function (x) { if (x && x.name !== "AbortError") copy(); });
+        else copy();
+      }
+    };
+    // Open an invite, or pick up an online game that was running when the page closed.
+    function resumeOnline() {
+      var join = new URLSearchParams(location.search).get("join"), old = netStore.load();
+      if (join !== null) history.replaceState(null, "", location.pathname);
+      if (join && /^[a-z0-9]{6,20}$/.test(join) && !(old && old.code === join)) {
+        goOnline({ role: "guest", code: join, token: randomId(20), guest: "", color: "b", nations: { w: "", b: "" }, wish: nation("w").id, odds: cfg.odds.slice(), v: 0, game: freshGame() });
+      } else if (old && old.code && old.game) {
+        old.game.hist = []; old.wish = old.nations && old.nations[old.color];
+        old.greeted = !!old.guest;
+        goOnline(old);
+      }
+    }
+
     document.getElementById("setBtn").onclick = function () {
+      if (net) { leave(true); return; }
       Kit.sheet(function (el, close) {
         var draft = { mode: cfg.mode, odds: cfg.odds.slice(), rotate: cfg.rotate !== false, nations: cfg.nations };
         function sliders() {
@@ -650,6 +828,7 @@
       });
     };
 
+    resumeOnline();
     render();
     maybeAI();
   })();
