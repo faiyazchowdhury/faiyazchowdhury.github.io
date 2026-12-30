@@ -278,13 +278,16 @@
     function tuning() { return TUNINGS[S.tuning][1]; }
 
     // ================= Audio =================
-    var ctx = null;
+    // iPhone: "playback" makes sound even in silent mode, but Safari then refuses the microphone,
+    // so the tuner has to switch to "play-and-record" before asking for it.
+    function session(type) { try { if (navigator.audioSession) navigator.audioSession.type = type; } catch (e) {} }
+    var ctx = null, micStream = null, micWanted = 0;
     function audio() {
       if (!ctx) {
-        try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) {}
+        if (!micStream && !micWanted) session("playback");
         ctx = new (window.AudioContext || window.webkitAudioContext)();
       }
-      if (ctx.state === "suspended") ctx.resume();
+      if (ctx.state !== "running") ctx.resume(); // "suspended", or "interrupted" on iPhone
       return ctx;
     }
     function freq(n) { return 440 * Math.pow(2, (n - 69) / 12); }
@@ -407,7 +410,7 @@
     };
 
     // ================= Tuner =================
-    var micStream = null, analyser = null, buf = null, tunerTimer = null, recent = [], lastHeard = 0;
+    var micCtx = null, micSrc = null, analyser = null, buf = null, tunerTimer = null, recent = [], lastHeard = 0;
     var gauge = document.getElementById("gauge");
     (function () {
       var h = '<div class="scale"></div>';
@@ -431,7 +434,7 @@
       var N = x.length, W = Math.floor(N / 2), rms = 0, i, tau;
       for (i = 0; i < N; i++) rms += x[i] * x[i];
       rms = Math.sqrt(rms / N);
-      if (rms < 0.008) return -1;
+      if (rms < 0.0015) return -1;
       var minT = Math.floor(sr / 1200), maxT = Math.min(W - 1, Math.floor(sr / 60));
       var d = new Float32Array(maxT + 1), run = 0;
       for (tau = 1; tau <= maxT; tau++) {
@@ -442,7 +445,7 @@
       }
       var best = -1;
       for (tau = minT; tau <= maxT; tau++) {
-        if (d[tau] < 0.12) {
+        if (d[tau] < 0.15) {
           while (tau + 1 <= maxT && d[tau + 1] < d[tau]) tau++;
           best = tau; break;
         }
@@ -454,8 +457,9 @@
     }
     function tick() {
       if (!analyser) return;
+      if (micCtx.state !== "running") { micCtx.resume(); return; }
       analyser.getFloatTimeDomainData(buf);
-      var f = detectPitch(buf, ctx.sampleRate), needle = document.getElementById("needle");
+      var f = detectPitch(buf, micCtx.sampleRate), needle = document.getElementById("needle");
       if (f > 0) {
         recent.push(f); if (recent.length > 5) recent.shift();
         var med = recent.slice().sort(function (p, q) { return p - q; })[Math.floor(recent.length / 2)];
@@ -481,27 +485,50 @@
         recent = []; needle.className = "needle off";
       }
     }
+    function tunerSays(t) { document.getElementById("tHz").textContent = t; }
     function startMic() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { Kit.toast("This browser can't use the microphone."); return; }
-      audio();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { tunerSays("This browser can't use the microphone."); return; }
+      var ask = micWanted = Date.now();
+      session("play-and-record");
+      document.getElementById("micBtn").textContent = "Stop tuner";
+      tunerSays("Waiting for the microphone…");
+      // Its own audio context, made in the tap so it may start. The microphone can change the phone's sample rate.
+      var c = micCtx = new (window.AudioContext || window.webkitAudioContext)();
+      c.resume();
       navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }).then(function (s) {
+        if (micWanted !== ask) { s.getTracks().forEach(function (t) { t.stop(); }); return; } // stopped while asking
         micStream = s;
-        var src = ctx.createMediaStreamSource(s);
-        analyser = ctx.createAnalyser(); analyser.fftSize = 4096;
+        micSrc = c.createMediaStreamSource(s);
+        analyser = c.createAnalyser(); analyser.fftSize = 4096;
         buf = new Float32Array(analyser.fftSize);
-        src.connect(analyser);
-        tunerTimer = setInterval(tick, 50);
-        document.getElementById("micBtn").textContent = "Stop tuner";
-        document.getElementById("tHz").textContent = "Listening… play a string";
-      }).catch(function () { Kit.toast("Microphone access was blocked. Allow it in your browser settings."); });
+        var mute = c.createGain(); mute.gain.value = 0;
+        micSrc.connect(analyser); analyser.connect(mute); mute.connect(c.destination); // silent, but keeps audio flowing
+        s.getAudioTracks()[0].onended = stopMic;
+        recent = []; tunerTimer = setInterval(tick, 50);
+        tunerSays("Listening… play a string");
+      }).catch(function (e) {
+        if (micWanted !== ask) return;
+        stopMic();
+        var n = e && e.name;
+        tunerSays(n === "NotAllowedError" ? "Microphone blocked. Allow it in your browser's settings for this site, then try again." :
+          n === "NotFoundError" ? "No microphone found." : "The microphone didn't start (" + (n || "unknown error") + "). Close other apps using it and try again.");
+      });
     }
     function stopMic() {
+      if (!micWanted) return;
+      micWanted = 0;
       clearInterval(tunerTimer); tunerTimer = null;
-      if (micStream) micStream.getTracks().forEach(function (t) { t.stop(); });
-      micStream = null; analyser = null;
+      if (micStream) micStream.getTracks().forEach(function (t) { t.onended = null; t.stop(); });
+      if (micCtx) micCtx.close();
+      micStream = micSrc = micCtx = analyser = null; recent = [];
+      session("playback");
       document.getElementById("micBtn").textContent = "Start tuner";
+      document.getElementById("needle").className = "needle off";
+      document.getElementById("tNote").textContent = "–"; document.getElementById("tAdvice").textContent = "";
+      renderTuningUI(-1);
+      tunerSays("Tap Start and play a string");
     }
-    document.getElementById("micBtn").onclick = function () { micStream ? stopMic() : startMic(); };
+    document.getElementById("micBtn").onclick = function () { micWanted ? stopMic() : startMic(); };
     document.addEventListener("visibilitychange", function () { if (document.hidden) { stopMic(); if (running) stop(); } });
 
     // ================= Fretboard =================
