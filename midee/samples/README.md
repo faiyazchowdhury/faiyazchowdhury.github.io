@@ -31,3 +31,15 @@ Attribution and license per file, following each typesetter's declaration inside
 - The Satie and Chopin files are CC BY-SA 3.0/4.0 — redistribution is fine, attribution is required, and derivative renderings inherit the same license.
 - This application does not modify the MIDI content; it plays and visualizes it unchanged.
 - Attribution is preserved in this file; if you fork the project, keep this README in the distribution.
+
+## Repertoire
+
+Added for the "Your piano repertoire" row. The files are unmodified.
+
+| File | Piece | MIDI by | Licence |
+| --- | --- | --- | --- |
+| `liszt-liebestraum-3.mid` | Liszt, Liebestraum No. 3 | Bernd Krüger, http://www.piano-midi.de (2005) | CC BY-SA 3.0 DE |
+| `chopin-raindrop-prelude.mid` | Chopin, Prelude Op. 28 No. 15 | Magnus Lewis-Smith, Mutopia Project | Public domain |
+| `schubert-moment-musical-3.mid` | Schubert, Moment Musical D. 780 No. 3 | Claude Chaudron, Mutopia Project | Public domain |
+| `badarzewska-maidens-prayer.mid` | Bądarzewska, The Maiden's Prayer | Michael Bednarek, Wikimedia Commons | Public domain |
+| `joplin-the-entertainer.mid` | Joplin, The Entertainer | Mutopia Project | Public domain |

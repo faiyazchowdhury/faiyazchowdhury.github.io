@@ -1,0 +1,189 @@
+diff --git a/src/core/samples.ts b/src/core/samples.ts
+index 63b394c..da1b5f5 100644
+--- a/src/core/samples.ts
++++ b/src/core/samples.ts
+@@ -16,14 +16,6 @@ export interface Sample {
+ }
+ 
+ export const SAMPLES: readonly Sample[] = [
+-  {
+-    id: 'chopin-nocturne-op9-2',
+-    title: 'Nocturne Op. 9 No. 2',
+-    composer: 'Chopin',
+-    accent: '#06b6d4',
+-    url: `${import.meta.env.BASE_URL}samples/chopin-nocturne-op9-2.mid`,
+-    displayName: 'Chopin - Nocturne Op. 9 No. 2',
+-  },
+   {
+     id: 'bach-prelude-c',
+     title: 'Prelude in C',
+@@ -42,8 +34,60 @@ export const SAMPLES: readonly Sample[] = [
+   },
+ ]
+ 
++// The piano list from the Repertoire app. Always shown, in its own row.
++export const REPERTOIRE: readonly Sample[] = [
++  {
++    id: 'liszt-liebestraum-3',
++    title: 'Liebestraum No. 3',
++    composer: 'Liszt',
++    accent: '#f472b6',
++    url: `${import.meta.env.BASE_URL}samples/liszt-liebestraum-3.mid`,
++    displayName: 'Liszt - Liebestraum No. 3',
++  },
++  {
++    id: 'chopin-raindrop-prelude',
++    title: 'Raindrop Prelude',
++    composer: 'Chopin',
++    accent: '#60a5fa',
++    url: `${import.meta.env.BASE_URL}samples/chopin-raindrop-prelude.mid`,
++    displayName: 'Chopin - Raindrop Prelude, Op. 28 No. 15',
++  },
++  {
++    id: 'schubert-moment-musical-3',
++    title: 'Moment Musical No. 3',
++    composer: 'Schubert',
++    accent: '#34d399',
++    url: `${import.meta.env.BASE_URL}samples/schubert-moment-musical-3.mid`,
++    displayName: 'Schubert - Moment Musical No. 3',
++  },
++  {
++    id: 'badarzewska-maidens-prayer',
++    title: "The Maiden's Prayer",
++    composer: 'Bądarzewska',
++    accent: '#fbbf24',
++    url: `${import.meta.env.BASE_URL}samples/badarzewska-maidens-prayer.mid`,
++    displayName: "Bądarzewska - The Maiden's Prayer",
++  },
++  {
++    id: 'chopin-nocturne-op9-2',
++    title: 'Nocturne Op. 9 No. 2',
++    composer: 'Chopin',
++    accent: '#06b6d4',
++    url: `${import.meta.env.BASE_URL}samples/chopin-nocturne-op9-2.mid`,
++    displayName: 'Chopin - Nocturne Op. 9 No. 2',
++  },
++  {
++    id: 'joplin-the-entertainer',
++    title: 'The Entertainer',
++    composer: 'Joplin',
++    accent: '#fb923c',
++    url: `${import.meta.env.BASE_URL}samples/joplin-the-entertainer.mid`,
++    displayName: 'Joplin - The Entertainer',
++  },
++]
++
+ export function getSample(id: string): Sample | undefined {
+-  return SAMPLES.find((s) => s.id === id)
++  return [...REPERTOIRE, ...SAMPLES].find((s) => s.id === id)
+ }
+ 
+ // Per-sample parsed cache. Parsing is tiny (<2 ms) but caching saves the
+diff --git a/src/styles/main.css b/src/styles/main.css
+index 882a255..90ba291 100644
+--- a/src/styles/main.css
++++ b/src/styles/main.css
+@@ -279,11 +279,48 @@ body {
+ 
+ .samples-grid {
+   display: grid;
+-  grid-template-columns: repeat(3, 1fr);
++  grid-auto-flow: column;
++  grid-auto-columns: minmax(0, 1fr);
+   gap: 10px;
+   width: 100%;
+ }
+ 
++/* Repertoire: one swipeable row, with part of the next card showing. */
++.repertoire-label {
++  margin: 14px 0 8px;
++}
++.repertoire-grid {
++  grid-auto-columns: 29%;
++  overflow-x: auto;
++  overscroll-behavior-x: contain;
++  scroll-snap-type: x proximity;
++  padding: 3px 0 6px;
++  scrollbar-width: thin;
++}
++.repertoire-grid > * {
++  scroll-snap-align: start;
++}
++@media (max-width: 640px) {
++  .repertoire-grid {
++    grid-auto-columns: 38%;
++  }
++}
++/* The extra row makes the card taller than short screens: let it scroll. */
++.home-card {
++  max-height: 100%;
++  overflow-y: auto;
++  overscroll-behavior: contain;
++  scrollbar-width: none;
++}
++.home-card > * {
++  flex-shrink: 0;
++}
++@media (max-width: 640px), (max-height: 760px) {
++  .home-samples .sample-card-viz {
++    height: 30px;
++  }
++}
++
+ /* Each grid cell wraps its card so the recent-card dismiss button has a
+    positioning context outside the card's own <button> (nesting buttons is
+    invalid HTML and breaks keyboard traversal). */
+diff --git a/src/ui/SamplesGrid.tsx b/src/ui/SamplesGrid.tsx
+index 7065ba7..73270fd 100644
+--- a/src/ui/SamplesGrid.tsx
++++ b/src/ui/SamplesGrid.tsx
+@@ -1,7 +1,13 @@
+ import { createSignal, For, onMount, Show } from 'solid-js'
+ import { render } from 'solid-js/web'
+ import { forgetRecent, listRecents, type RecentMidi } from '../core/recentMidi'
+-import { computeSparkline, fetchSampleMidi, SAMPLES, type Sample } from '../core/samples'
++import {
++  computeSparkline,
++  fetchSampleMidi,
++  REPERTOIRE,
++  SAMPLES,
++  type Sample,
++} from '../core/samples'
+ import { t } from '../i18n'
+ import { icons } from './icons'
+ 
+@@ -206,16 +212,24 @@ function SamplesGridView(props: GridProps) {
+   })
+ 
+   return (
+-    <div class="samples-grid">
+-      <For each={visibleRecents()}>
+-        {(recent) => (
+-          <RecentCard recent={recent} onSelect={props.onSelectRecent} onForget={forget} />
+-        )}
+-      </For>
+-      <For each={visibleSamples()}>
+-        {(sample) => <SampleCard sample={sample} onSelect={props.onSelectSample} />}
+-      </For>
+-    </div>
++    <>
++      <div class="samples-grid">
++        <For each={visibleRecents()}>
++          {(recent) => (
++            <RecentCard recent={recent} onSelect={props.onSelectRecent} onForget={forget} />
++          )}
++        </For>
++        <For each={visibleSamples()}>
++          {(sample) => <SampleCard sample={sample} onSelect={props.onSelectSample} />}
++        </For>
++      </div>
++      <div class="home-samples-label repertoire-label">Your piano repertoire</div>
++      <div class="samples-grid repertoire-grid">
++        <For each={REPERTOIRE}>
++          {(sample) => <SampleCard sample={sample} onSelect={props.onSelectSample} />}
++        </For>
++      </div>
++    </>
+   )
+ }
+ 

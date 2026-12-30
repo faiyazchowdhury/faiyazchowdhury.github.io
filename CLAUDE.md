@@ -11,7 +11,7 @@ app must work on a phone browser first.
 - `<slug>/`: each app lives in its own top-level folder with its own `index.html`.
 - `shared/`: `base.css` (palette, light/dark, buttons, sheets) and `store.js` (`window.Kit`: localStorage store with JSON backup/restore, toast, bottom sheet, escaping). Apps load them with `../shared/...`.
 - `guide/`: the "Make your own" page linked from the top of the launcher. Its "For Claude" section is what Claude reads when someone asks it to "read this guide", and `guide/app-launcher/SKILL.md`, a skill other people can hand to Claude to build a site like this. Keep the skill in step when the house rules here change.
-- `midee/`: a pre-built third-party bundle (Vite build, base `/midee/`). Don't hand-edit it; replace it with a fresh build when updating.
+- `midee/`: a pre-built third-party bundle (Vite build, base `/midee/`). Don't hand-edit it; replace it with a fresh build when updating. It carries one local change, the piano repertoire row: `midee/BUILD.md` has the steps to keep it.
 
 ## Adding an app
 
