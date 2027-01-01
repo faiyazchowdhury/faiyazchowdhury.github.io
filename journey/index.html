@@ -91,7 +91,6 @@
     var esc = Kit.esc, uid = Kit.uid;
     // [title, starter steps]
     var SEED = [
-      ["Teach Dancing", ["Get solid on fundamentals", "Assist in someone else's class", "Plan a beginner lesson", "Teach a first class", "Teach a regular series"]],
       ["OMP Band", []],
       ["Make App", ["Pick the idea", "Sketch the main screens", "Build a working prototype", "Get five people to try it", "Launch it"]],
       ["Lift Birdie", []],
@@ -115,7 +114,7 @@
                steps: g[1].map(function (s) { return { id: uid(), text: s, done: false }; }) };
     }
     var store = new Kit.Store("journey:v1", null);
-    var SEED_VERSION = 3;
+    var SEED_VERSION = 4;
     function seedGoal(title) { return SEED.find(function (g) { return g[0] === title; }); }
     function addIfMissing(title) {
       if (!data.goals.some(function (g) { return g.title === title; })) data.goals.push(makeGoal(seedGoal(title)));
@@ -126,6 +125,12 @@
     if ((data.seedVer || 1) < 2) { addIfMissing("Read Software Architecture Books"); data.seedVer = 2; save(); }
     // Version 3: add the book-writing goal.
     if (data.seedVer < 3) { addIfMissing("Write a Book"); data.seedVer = 3; save(); }
+    // Version 4: "Teach Dancing" was dropped. Kept under "removed" (and so in backups) in case it had notes.
+    if (data.seedVer < 4) {
+      data.removed = data.goals.filter(function (g) { return g.title === "Teach Dancing"; });
+      data.goals = data.goals.filter(function (g) { return g.title !== "Teach Dancing"; });
+      data.seedVer = 4; save();
+    }
     var open = {};
 
     function progress(g) {

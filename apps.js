@@ -41,14 +41,6 @@ window.APPS = [
     section: "Lifestyle",
   },
   {
-    slug: "living-well",
-    name: "Living Well",
-    blurb: "A short guide to living well, and the daily practices you pick from it",
-    glyph: "☀",
-    hue: 40,
-    section: "Lifestyle",
-  },
-  {
     slug: "yaksok",
     name: "Yaksok",
     blurb: "Plans hangouts with the friends you care about",
@@ -117,6 +109,14 @@ window.APPS = [
 ];
 
 // Off the launcher for now. The folders are still here: move an entry back up to show it again.
+//  {
+//    slug: "living-well",
+//    name: "Living Well",
+//    blurb: "A short guide to living well, and the daily practices you pick from it",
+//    glyph: "☀",
+//    hue: 40,
+//    section: "Lifestyle",
+//  },
 //  {
 //    slug: "chords",
 //    name: "Chords",
