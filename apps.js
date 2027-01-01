@@ -69,8 +69,8 @@ window.APPS = [
   },
   {
     slug: "stochastic-chess",
-    name: "Chess",
-    blurb: "Stochastic chess: pick an army that may disobey, and play a friend online",
+    name: "Mutiny",
+    blurb: "Stochastic chess: lead an army that may disobey, and play a friend online",
     glyph: "♞",
     hue: 20,
     section: "Projects",

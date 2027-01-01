@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <title>Stochastic Chess</title>
+  <title>Mutiny</title>
   <meta name="description" content="Chess where pieces may disobey, with historical armies that each have their own loyal and rebellious pieces." />
   <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Chess" />
+  <meta name="apple-mobile-web-app-title" content="Mutiny" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet" />
@@ -118,7 +118,8 @@
   <main>
     <a class="back" href="../">← Apps</a>
     <header class="app-head">
-      <h1>Stochastic Chess<em>.</em></h1>
+      <h1>Mutiny<em>.</em></h1>
+      <p class="sub">Stochastic chess, where your pieces may not obey</p>
       <div class="seg" id="modeBar" role="group" aria-label="Opponent" style="margin-top:12px">
         <button data-m="ai">vs Computer</button>
         <button data-m="2p">Two players</button>
@@ -771,7 +772,7 @@
         else if (st === "left") h = "<b>Your friend left</b><p>The game is over. Tap Leave game to go back.</p>";
         else if (st === "taken") h = "<b>This game already has two players</b><p>Ask your friend for a new invite link.</p>";
         else if (net.guest && game.log.length) h = "<b>Reconnecting…</b><p>Your friend may have switched apps. The game picks up where it was when you're both back.</p>";
-        else if (net.role === "guest") h = "<b>Joining your friend's game…</b>" + (why === "away" ? "<p>Their game isn't open right now. Ask them to open Chess on their phone, or to send a new link.</p>" : why === "asleep" ? "<p>Their phone isn't answering. Ask them to keep Chess open on their screen.</p>" : why === "blocked" ? "" : "<p>This can take a few seconds.</p>");
+        else if (net.role === "guest") h = "<b>Joining your friend's game…</b>" + (why === "away" ? "<p>Their game isn't open right now. Ask them to open Mutiny on their phone, or to send a new link.</p>" : why === "asleep" ? "<p>Their phone isn't answering. Ask them to keep Mutiny open on their screen.</p>" : why === "blocked" ? "" : "<p>This can take a few seconds.</p>");
         else if (net.guest) h = "<b>Waiting for your friend to come back…</b>";
         else h = "<b>Invite a friend</b><p>Send them this link, then come back and keep this open. You can make your first move while you wait.</p>" +
           '<div class="link">' + Kit.esc(inviteLink()) + '</div><div class="row"><button class="btn primary" id="invShare">Send invite</button><button class="btn" id="invCopy">Copy link</button></div>' +
@@ -790,7 +791,7 @@
       if (e.target.id === "invNo") leave(false);
       if (e.target.id === "invCopy") copy();
       if (e.target.id === "invShare") {
-        if (navigator.share) navigator.share({ title: "Stochastic Chess", text: "Play me at chess. The pieces may not obey.", url: inviteLink() }).catch(function (x) { if (x && x.name !== "AbortError") copy(); });
+        if (navigator.share) navigator.share({ title: "Mutiny", text: "Play me at Mutiny. It's chess, but the pieces may not obey.", url: inviteLink() }).catch(function (x) { if (x && x.name !== "AbortError") copy(); });
         else copy();
       }
     };

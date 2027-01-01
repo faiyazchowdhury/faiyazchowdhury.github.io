@@ -1,4 +1,4 @@
-// Armies for Stochastic Chess. Each is one historical army in one period, not a modern nationality.
+// Armies for Mutiny (stochastic chess). Each is one historical army in one period, not a modern nationality.
 //
 // mult:   how much more (or less) likely each piece is to disobey than normal (1 = normal).
 //         Pieces with no evidence either way stay at 1 or close to it.
