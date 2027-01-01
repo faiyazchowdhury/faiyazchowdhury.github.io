@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Robotics Projects</title>
+  <meta name="description" content="Faiyaz Chowdhury's electrical and computer engineering projects: robots, controls, circuits and games." />
+  <meta name="theme-color" content="#0b0b10" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#f4f1ea" media="(prefers-color-scheme: light)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Robotics" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../shared/base.css" />
+  <style>
+    .topic { margin-top: 34px; }
+    .topic > h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: 30px; line-height: 1.1; }
+    .topic > p { color: var(--muted); font-size: 15px; line-height: 1.55; margin-top: 6px; max-width: 62ch; }
+    .items { display: grid; gap: 14px; margin-top: 16px; }
+    @media (min-width: 640px) { .items { grid-template-columns: 1fr 1fr; } }
+    .item { overflow: hidden; display: flex; flex-direction: column; }
+    .item video, .item .pic { display: block; width: 100%; aspect-ratio: 16 / 9; background: #000; }
+    .item video { object-fit: contain; }
+    .item .pic img { width: 100%; height: 100%; display: block; object-fit: cover; }
+    .item .pic.fit { background: #fff; } .item .pic.fit img { object-fit: contain; }
+    .item .txt { padding: 14px 16px 16px; }
+    .item h3 { font-size: 16.5px; font-weight: 600; line-height: 1.3; }
+    .item p { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin-top: 4px; }
+    .item .links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .links a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="../">← Apps</a>
+    <header class="app-head">
+      <h1>Robotics Projects<em>.</em></h1>
+      <p class="sub">Robots, controls, circuits and games from my electrical and computer engineering degrees at Georgia Tech.</p>
+    </header>
+    <div id="topics"></div>
+  </main>
+
+  <script>
+  (function () {
+    // video / img / pdf / code are all optional. Videos use media/<video>.mp4 with media/<video>.jpg as the still.
+    var GH = "https://github.com/faiyazchowdhury/";
+    var TOPICS = [
+      { name: "Robotics and vision", text: "Path planning, inverse kinematics, 3D coordinate transforms, and robots that find their own way.", items: [
+        { name: "Biped robot", text: "Planning a walking robot's path within its limits, then following it with inverse kinematics.", video: "biped" },
+        { name: "Autonomous navigation", text: "A TurtleBot that finds its own way around, using ROS and Python.", video: "turtlebot", code: "Autonomous-Navigation-of-TurtleBot-using-ROS" },
+        { name: "Sumo robot", text: "Two robots, one ring.", video: "sumo" },
+        { name: "Optical flow", text: "Tracking how things move from one frame of video to the next.", img: "optical-flow" }
+      ] },
+      { name: "Controls", text: "Keeping systems steady when the world is uncertain and changing.", items: [
+        { name: "Helicopter adaptive control", text: "A controller for a two-rotor helicopter that adapts as conditions change.", img: "helicopter", fit: true, pdf: "helicopter", code: "Nonlinear-Model-Reference-Adaptive-Controller-for-Helicopter" },
+        { name: "Swarm robots", text: "Each robot knows only what's around it, yet together they carry out a group task.", video: "swarm" }
+      ] },
+      { name: "Circuits and devices", text: "Analog and digital circuits, designed, wired up and debugged by hand.", items: [
+        { name: "Glove controller: VR", text: "My capstone project: a smart glove that senses how hard you press.", video: "glove-vr" },
+        { name: "Glove controller: typing", text: "The same glove, typing on a virtual keyboard.", video: "glove-typing" },
+        { name: "Voice scrambler", text: "An analog circuit that flips the frequencies in your voice. Say “hello” and out comes “helay”.", img: "voice-scrambler", pdf: "voice-scrambler" },
+        { name: "Circuit debugging guide", text: "A flowchart guide I wrote for students in the digital design labs.", img: "debugging", fit: true, pdf: "debugging" }
+      ] },
+      { name: "Games and AI", text: "Programming projects, from embedded C++ to search and learning algorithms.", items: [
+        { name: "Pac-Man", text: "The game in C++ on an Mbed microcontroller, with a “train ghost” built from a linked list.", video: "pac-man" },
+        { name: "Blind Pac-Man", text: "Pac-Man can't see the ghosts, so a particle filter works out where they probably are.", video: "pac-man-filter" }
+      ] }
+    ];
+    document.getElementById("topics").innerHTML = TOPICS.map(function (t) {
+      return '<section class="topic"><h2>' + t.name + "</h2><p>" + t.text + '</p><div class="items">' + t.items.map(function (p) {
+        var pic = p.img && '<img src="media/' + p.img + '.jpg" alt="' + p.name + '" loading="lazy" />', cls = 'class="pic' + (p.fit ? " fit" : "") + '"';
+        var media = p.video ? '<video controls playsinline preload="none" poster="media/' + p.video + '.jpg" aria-label="' + p.name + '"><source src="media/' + p.video + '.mp4" type="video/mp4" /></video>'
+          : '<a ' + cls + ' href="media/' + (p.pdf ? p.pdf + ".pdf" : p.img + ".jpg") + '">' + pic + "</a>";
+        var links = (p.pdf ? '<a class="btn" href="media/' + p.pdf + '.pdf">Read the PDF</a>' : "") + (p.code ? '<a class="btn ghost" href="' + GH + p.code + '" target="_blank" rel="noopener">Code</a>' : "");
+        return '<article class="card item">' + media + '<div class="txt"><h3>' + p.name + "</h3><p>" + p.text + "</p>" + (links ? '<div class="links">' + links + "</div>" : "") + "</div></article>";
+      }).join("") + "</div></section>";
+    }).join("");
+    // One video at a time.
+    document.addEventListener("play", function (e) {
+      document.querySelectorAll("video").forEach(function (v) { if (v !== e.target) v.pause(); });
+    }, true);
+  })();
+  </script>
+</body>
+</html>
