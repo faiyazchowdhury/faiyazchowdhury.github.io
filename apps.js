@@ -77,8 +77,8 @@ window.APPS = [
   },
   {
     slug: "robotics",
-    name: "Robotics",
-    blurb: "Robotics projects: robots, controls, circuits and games from my ECE degrees",
+    name: "Past",
+    blurb: "Past projects: robots, controls, circuits and games from my ECE degrees",
     glyph: "⚙",
     hue: 190,
     section: "Projects",
