@@ -92,11 +92,9 @@
     // [title, starter steps]
     var SEED = [
       ["OMP Band", []],
-      ["Make App", ["Pick the idea", "Sketch the main screens", "Build a working prototype", "Get five people to try it", "Launch it"]],
       ["Lift Birdie", []],
       ["Make Album", ["Write the songs", "Choose the tracklist", "Record demos", "Record final takes", "Mix and master", "Make the cover art", "Release it"]],
       ["West Coast Swing Intermediate", ["Take classes every week", "Go to a weekend event", "Compete in a Novice Jack & Jill", "Earn first Novice points", "Earn enough points to move up to Intermediate"]],
-      ["Buy House", ["Check credit score", "Set a budget", "Save the down payment", "Get pre-approved for a mortgage", "Find an agent", "Tour houses", "Make an offer", "Close"]],
       ["Read Software Architecture Books", [
         "A Philosophy of Software Design (Ousterhout)",
         "Fundamentals of Software Architecture (Richards & Ford)",
@@ -114,7 +112,7 @@
                steps: g[1].map(function (s) { return { id: uid(), text: s, done: false }; }) };
     }
     var store = new Kit.Store("journey:v1", null);
-    var SEED_VERSION = 4;
+    var SEED_VERSION = 5;
     function seedGoal(title) { return SEED.find(function (g) { return g[0] === title; }); }
     function addIfMissing(title) {
       if (!data.goals.some(function (g) { return g.title === title; })) data.goals.push(makeGoal(seedGoal(title)));
@@ -125,12 +123,14 @@
     if ((data.seedVer || 1) < 2) { addIfMissing("Read Software Architecture Books"); data.seedVer = 2; save(); }
     // Version 3: add the book-writing goal.
     if (data.seedVer < 3) { addIfMissing("Write a Book"); data.seedVer = 3; save(); }
-    // Version 4: "Teach Dancing" was dropped. Kept under "removed" (and so in backups) in case it had notes.
-    if (data.seedVer < 4) {
-      data.removed = data.goals.filter(function (g) { return g.title === "Teach Dancing"; });
-      data.goals = data.goals.filter(function (g) { return g.title !== "Teach Dancing"; });
-      data.seedVer = 4; save();
+    // Dropped goals are kept under "removed" (and so in backups) in case they had notes.
+    function dropGoals(titles) {
+      function dropped(g) { return titles.indexOf(g.title) >= 0; }
+      data.removed = (data.removed || []).concat(data.goals.filter(dropped));
+      data.goals = data.goals.filter(function (g) { return !dropped(g); });
     }
+    if (data.seedVer < 4) { dropGoals(["Teach Dancing"]); data.seedVer = 4; save(); }
+    if (data.seedVer < 5) { dropGoals(["Make App", "Buy House"]); data.seedVer = 5; save(); }
     var open = {};
 
     function progress(g) {
