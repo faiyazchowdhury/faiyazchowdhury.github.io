@@ -17,6 +17,14 @@
 
 window.APPS = [
   {
+    slug: "probe",
+    name: "Probe",
+    blurb: "Check in on your needs: hunger, thirst, energy, mood…",
+    glyph: "◆",
+    hue: 145,
+    section: "Lifestyle",
+  },
+  {
     slug: "rollplay",
     name: "RollPlay",
     blurb: "Roll a weighted die for what to do next",
@@ -33,11 +41,11 @@ window.APPS = [
     section: "Lifestyle",
   },
   {
-    slug: "probe",
-    name: "Probe",
-    blurb: "Check in on your needs: hunger, thirst, energy, mood…",
-    glyph: "◆",
-    hue: 145,
+    slug: "learn",
+    name: "Learn",
+    blurb: "Cognitive science topics, with a confidence rating for each",
+    glyph: "✦",
+    hue: 200,
     section: "Lifestyle",
   },
   {
@@ -124,14 +132,6 @@ window.APPS = [
 //    glyph: "IV",
 //    hue: 150,
 //    section: "Music",
-//  },
-//  {
-//    slug: "learn",
-//    name: "Learn",
-//    blurb: "Cognitive science topics, with a confidence rating for each",
-//    glyph: "✦",
-//    hue: 200,
-//    section: "Miscellaneous",
 //  },
 //  {
 //    slug: "history",
